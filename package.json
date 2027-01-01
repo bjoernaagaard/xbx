@@ -1,5 +1,5 @@
 {
-  "name": "xbx",
+  "name": "@dynd/xbx",
   "version": "0.0.1",
   "description": "XBX: Correct-by-construction figure and UI renderer built on json-render, Bun, and Effect",
   "license": "MIT",
