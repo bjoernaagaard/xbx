@@ -1,0 +1,15 @@
+{
+  "plugins": [],
+  "categories": {
+    "correctness": "off"
+  },
+  "rules": {
+    "no-restricted-syntax": [
+      "warn",
+      {
+        "selector": "Property:matches([key.name=yaxis],[key.value=yaxis]):matches([value.value=/^y([2-9]|[1-9][0-9]+)$/],[value.expression.value=/^y([2-9]|[1-9][0-9]+)$/]), Property:matches([key.name=overlaying],[key.value=overlaying]):matches([value.value=/^y([2-9]|[1-9][0-9]+)?$/],[value.expression.value=/^y([2-9]|[1-9][0-9]+)?$/])",
+        "message": "chart/no-dual-y-axis: Check for independent overlaid scales. If confirmed, separate the panels. Few 2012 ch.11"
+      }
+    ]
+  }
+}

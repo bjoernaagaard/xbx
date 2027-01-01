@@ -2,7 +2,7 @@
   "name": "@dynd/xbx",
   "version": "0.0.1",
   "private": true,
-  "description": "XBX: Correct-by-construction figure and UI renderer built on json-render, Bun, and Effect",
+  "description": "xbx: Correct-by-construction figure and UI renderer built on json-render, Bun, and Effect",
   "homepage": "https://github.com/bjoernaagaard/xbx#readme",
   "bugs": {
     "url": "https://github.com/bjoernaagaard/xbx/issues"
@@ -21,6 +21,13 @@
       "@effect/platform-bun": "4.2.3",
       "@json-render/core": "0.24.0",
       "@json-render/react": "0.24.0",
+      "@emotion/react": "11.14.0",
+      "@emotion/styled": "11.14.1",
+      "@mui/material": "9.6.0",
+      "@mui/system": "9.6.0",
+      "@mui/x-charts": "9.20.0",
+      "plotly.js": "4.4.0",
+      "react-plotly.js": "4.1.0",
       "effect": "4.2.3",
       "react": "19.3.1",
       "react-dom": "19.3.1",
@@ -37,9 +44,10 @@
     "verify:effect-tsgo": "bunx --bun effect-tsgo tsc -b --force",
     "verify:fmt": "bun fmt --check",
     "verify:lint": "bun lint --deny-warnings",
-    "verify:test": "bun test --pass-with-no-tests"
+    "verify:test": "bun test"
   },
   "devDependencies": {
+    "@dynd/xbx-cli": "workspace:*",
     "@effect/platform-bun": "catalog:",
     "@effect/tsgo": "0.81.1",
     "@interfere/landmines": "0.5.0",

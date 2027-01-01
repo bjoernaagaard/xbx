@@ -1,0 +1,7 @@
+{
+  "sha256": "ef764fceb0770297edd1cdf84ce89b294109c9e5a89025ddd9cf67418471172d",
+  "element": {
+    "type": "BarComparison",
+    "props": { "category": "State", "measure": "Installed Capacity (MW)" }
+  }
+}

@@ -1,5 +1,131 @@
-# XBX
+# xbx
 
-Correct-by-construction figure and UI renderer built on `json-render`, Bun, and Effect.
+xbx turns a JSON result from a database or API into a bar chart or a table. You or your agent choose the columns. xbx reads the values from the result, checks the figure in Chrome and saves a PNG and an offline HTML page.
 
-_(Initial placeholder release to register the `@dynd/xbx` package name.)_
+[Try the example](#try-the-example) · [Use your own data](#use-your-own-data) · [Review a React chart](#review-a-react-chart) · [Troubleshooting](#troubleshooting)
+
+## Try the example
+
+Which of these eight states has the most installed solar capacity? The [data file](packages/xbx/test/fixtures/review/solar.json) has one row per state. The [view file](docs/solar.view.json) tells xbx to label each bar with `State` and use `Installed Capacity (MW)` for its length.
+
+Use Bun 1.5 and Google Chrome. Run these commands from the root of this repository:
+
+```sh
+bun install
+bun xbx render docs/solar.view.json --outdir out/solar \
+  < packages/xbx/test/fixtures/review/solar.json
+```
+
+Open `out/solar/index.png`. California leads with 4,395 MW. For a closer comparison, look at the table below the bars: New Mexico has 261 MW and Nevada has 238 MW. `out/solar/index.html` contains the same chart and a table you can copy from.
+
+![Installed solar capacity in eight states. California has 4,395 MW, followed by Arizona with 1,078 MW.](docs/solar-capacity.png)
+
+[Source and license for the solar data](packages/xbx/test/fixtures/review/solar.LICENSE)
+
+## Use your own data
+
+### 1. Inspect the result
+
+Run your query once and check that it succeeded. Save the [JSON result](#accepted-input) unchanged. The example uses `out/result.json` in the folder from the first chart. If you saved the file elsewhere, use its path after `<` in both commands.
+
+```sh
+bun xbx inspect < out/result.json
+```
+
+`inspect` reports what arrived without printing the rows. Check `receivedRows` against the query. If `coverage` is `partial`, fetch the remaining pages first. If it's `unknown`, check for missing pages yourself. A matching count alone doesn't prove the result is complete.
+
+Read `columns` for names, types and missing values. `views` lists which charts and tables are available and which columns each accepts. Use the question to guide your choice. A customer ID may be a number, but a longer bar for a larger ID would tell you little. If you can’t tell what a column measures, ask before plotting it.
+
+### 2. Choose a chart or table
+
+Save one view as `out/view.json`. Set `sha256` to the fingerprint from `inspect` so xbx can tell if the data changes. In `element`, set `type` to the view you want and `props` to the column names it should use.
+
+To compare one quantity, use `BarComparison`. Copy the [bar chart example](docs/solar.view.json) and replace the fingerprint and column names:
+
+- `category` labels each bar. Choose a distinct, nonblank label per row. If each state appears once per month, select one month or group the rows in your query first.
+- `measure` sets the bar length. Choose a column with a number in every row and a common unit.
+- `unit` names a column with the same unit in every row. For example, use `"unit": "currency"` if the `currency` column contains `EUR` throughout. Omit `unit` when the measure name already includes it, as in `Installed Capacity (MW)`.
+
+To look up several values together, use `DataTable`. Here's a second view of the same solar data:
+
+```json
+{
+  "sha256": "ef764fceb0770297edd1cdf84ce89b294109c9e5a89025ddd9cf67418471172d",
+  "element": {
+    "type": "DataTable",
+    "props": {
+      "columns": ["State", "Installed Capacity (MW)", "Generation (GWh)"]
+    }
+  }
+}
+```
+
+List each column once, in display order. xbx keeps the row order, exact numbers and line breaks in the table. It shows nulls as italic `NULL` and puts chart labels on one line.
+
+### 3. Render the same result
+
+Pass the view file by name and send the original rows to `render` through `<`.
+
+```sh
+bun xbx render out/view.json --outdir out/report < out/result.json
+```
+
+Open the `png` and `html` paths in the response. Read `checks` and `unverified` before sharing the figure. xbx checks table text, numeric alignment and page fit. For bars it also checks the caption, labels, zero line, direction and length. These checks cover one desktop view. Judge readability, contrast and accessibility separately.
+
+If you're automating this, check the exit status first. On success, `inspect` and `render` each write one JSON object to standard output. On failure, they exit nonzero and explain why on standard error.
+
+## Review a React chart
+
+Look at California in this [React Plotly chart](packages/xbx/test/fixtures/review/before.tsx). The orange point almost touches the top of the blue bar. The bar reads 4,395 MW on the left axis. The point reads 10,826 GWh on the right. Their apparent match depends on where the axes start and end.
+
+![Solar capacity and generation overlaid on two scales. The left axis starts at zero while the right starts below zero.](docs/solar-plotly.png)
+
+To find charts like this, run Bun's linter. Replace the last path with your React file or source directory to scan your own project.
+
+```sh
+bun lint --no-script -c packages/xbx/lint/review.json \
+  --disable-nested-config --no-inline-config --format json \
+  packages/xbx/test/fixtures/review/before.tsx
+```
+
+The example returns two warnings: `yaxis: "y2"` puts the line on a second axis and `overlaying: "y"` puts both axes on the same plot.
+
+Check `number_of_files` and `diagnostics` even if the command succeeds. The rule only sees settings written directly in the source. It can't check values supplied at runtime, drawings on a canvas or rows a grid hasn't displayed.
+
+Open the chart and compare the scales. If the overlap misleads, show each measure separately, using the same rows in the same order. If you can't get the source data, report the issue without guessing values from the picture.
+
+To see the example before and after, run `bun test ./packages/xbx/test/review.test.ts`. Open `before.png`, `after-capacity/index.png` and `after-generation/index.png` in the new `packages/xbx/out/review-*` folder.
+
+## Accepted input
+
+Supply one UTF-8 JSON result of at most 1 MiB. Ask your client for JSON rather than CSV or a formatted terminal table. xbx accepts two forms:
+
+- **An array of records** with the same keys in each row, like the [solar data](packages/xbx/test/fixtures/review/solar.json).
+- **A table** with named, typed columns, rows in column order and the count reported by the query. Here are two rows from the same data:
+
+```json
+{
+  "columns": [
+    { "name": "State", "type": "TEXT" },
+    { "name": "Installed Capacity (MW)", "type": "INTEGER" }
+  ],
+  "dataset": [
+    ["California", 4395],
+    ["Arizona", 1078]
+  ],
+  "count": 2
+}
+```
+
+Cells can contain strings, numbers, booleans or `null`. Use strings for IDs such as `"001"`. Give columns unique names in the query: JSON parsing can silently discard duplicate keys.
+
+## Troubleshooting
+
+| Problem | What to do |
+| --- | --- |
+| Empty input | Check whether the query succeeded. `[]` means no rows. An empty stream isn't JSON. |
+| SHA-256 mismatch | Reuse the saved result. Even adding a newline changes the fingerprint. If you changed the data, inspect it again and update the view. |
+| Labels overlap or a bar is too short to see | Use a table. If the page exceeds 16,384 pixels in height, narrow the query. |
+| A file already exists | Choose a new `--outdir`. xbx won't replace either file. |
+
+Run `bun verify` to check formatting, lint, types and all tests.
