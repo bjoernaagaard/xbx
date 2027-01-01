@@ -1,0 +1,47 @@
+# xbx
+
+xbx turns a JSON result from a database or API into a bar chart or a table. You or your agent choose the columns. xbx reads the values from the result, checks the figure in Chrome and saves a PNG and an offline HTML page.
+
+![Installed solar capacity in eight states. California has 4,395 MW, followed by Arizona with 1,078 MW.](https://raw.githubusercontent.com/bjoernaagaard/xbx/main/docs/solar-capacity.png)
+
+## Install
+
+xbx needs [Bun](https://bun.com) 1.5 and Google Chrome. It doesn't run on Node.js.
+
+```sh
+bun add --global @dynd/xbx
+```
+
+## Use
+
+Save your query result as JSON and inspect it:
+
+```sh
+xbx inspect < result.json
+```
+
+The response lists the columns, the views you can draw and the `sha256` fingerprint of the result. Put the fingerprint and your choice of columns in `view.json`:
+
+```json
+{
+  "sha256": "<sha256 from inspect>",
+  "element": {
+    "type": "BarComparison",
+    "props": { "category": "State", "measure": "Installed Capacity (MW)" }
+  }
+}
+```
+
+Then render the same result:
+
+```sh
+xbx render view.json --outdir report < result.json
+```
+
+This writes `report/index.png` and `report/index.html`. Read `checks` and `unverified` in the response before you share the figure.
+
+See the [full guide](https://github.com/bjoernaagaard/xbx#readme) for tables, accepted input, reviewing React charts and troubleshooting.
+
+## License
+
+MIT

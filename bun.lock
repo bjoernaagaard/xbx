@@ -3,9 +3,9 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "@dynd/xbx",
+      "name": "xbx-workspace",
       "devDependencies": {
-        "@dynd/xbx-cli": "workspace:*",
+        "@dynd/xbx": "workspace:*",
         "@effect/platform-bun": "catalog:",
         "@effect/tsgo": "0.81.1",
         "@interfere/landmines": "0.5.0",
@@ -25,8 +25,8 @@
       },
     },
     "packages/xbx": {
-      "name": "@dynd/xbx-cli",
-      "version": "0.0.1",
+      "name": "@dynd/xbx",
+      "version": "0.1.1",
       "bin": {
         "xbx": "./src/cli.ts",
       },
@@ -97,7 +97,7 @@
 
     "@clack/prompts": ["@clack/prompts@1.9.1", "", { "dependencies": { "@clack/core": "1.6.1", "fast-string-width": "^3.0.2", "fast-wrap-ansi": "^0.2.0", "sisteransi": "^2.0.0" } }, "sha512-5eV7ldegYWfCsRp0N0Bb0UnK2N8hTZsxb9KfidjIGPHb1Q6boPAV2IIHtytHPltB3DFlmCJ/LtYT6iesjSiaGg=="],
 
-    "@dynd/xbx-cli": ["@dynd/xbx-cli@workspace:packages/xbx"],
+    "@dynd/xbx": ["@dynd/xbx@workspace:packages/xbx"],
 
     "@effect/platform-bun": ["@effect/platform-bun@4.2.3", "", { "dependencies": { "@effect/platform-node-shared": "4.2.3" }, "peerDependencies": { "effect": "^4.2.3" } }, "sha512-gWCSOzTlmqm/tXJAf0tNbxxjHsHHE6ZjlzAXl3oAKoGdjsuLKTmJ/Bqya0UvmPMsmcvkqpNpP9cs+f80u6nq9A=="],
 

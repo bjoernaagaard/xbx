@@ -1,11 +1,29 @@
 {
-  "name": "@dynd/xbx-cli",
-  "version": "0.0.1",
-  "private": true,
+  "name": "@dynd/xbx",
+  "version": "0.1.1",
+  "description": "Turn a JSON query result into a checked bar chart or table, saved as PNG and offline HTML",
+  "homepage": "https://github.com/bjoernaagaard/xbx#readme",
+  "bugs": {
+    "url": "https://github.com/bjoernaagaard/xbx/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bjoernaagaard/xbx.git",
+    "directory": "packages/xbx"
+  },
   "bin": {
     "xbx": "./src/cli.ts"
   },
+  "files": [
+    "src",
+    "!src/**/*.test.ts",
+    "lint"
+  ],
   "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
   "dependencies": {
     "@effect/platform-bun": "catalog:",
     "@emotion/react": "catalog:",
@@ -23,5 +41,8 @@
   "devDependencies": {
     "plotly.js": "catalog:",
     "react-plotly.js": "catalog:"
+  },
+  "engines": {
+    "bun": ">=1.5.0"
   }
 }
