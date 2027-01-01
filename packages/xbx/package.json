@@ -1,0 +1,27 @@
+{
+  "name": "@dynd/xbx-cli",
+  "version": "0.0.1",
+  "private": true,
+  "bin": {
+    "xbx": "./src/cli.ts"
+  },
+  "type": "module",
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@emotion/react": "catalog:",
+    "@emotion/styled": "catalog:",
+    "@json-render/core": "catalog:",
+    "@json-render/react": "catalog:",
+    "@mui/material": "catalog:",
+    "@mui/system": "catalog:",
+    "@mui/x-charts": "catalog:",
+    "effect": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "plotly.js": "catalog:",
+    "react-plotly.js": "catalog:"
+  }
+}

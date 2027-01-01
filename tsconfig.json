@@ -4,5 +4,5 @@
     "rootDir": "."
   },
   "include": ["oxlint.config.ts", "oxfmt.config.ts"],
-  "references": []
+  "references": [{ "path": "./packages/xbx" }]
 }

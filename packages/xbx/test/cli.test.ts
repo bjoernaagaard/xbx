@@ -1,0 +1,284 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { Predicate, Schema } from "effect";
+
+const work = await mkdtemp(path.join(tmpdir(), "xbx-cli-"));
+const bin = path.resolve(import.meta.dir, "../../../node_modules/.bin/xbx");
+
+afterAll(async () => {
+  await rm(work, { recursive: true });
+});
+
+const invoke = (args: string[], input: string | Uint8Array = "") => {
+  const { exitCode, stdout, stderr } = Bun.spawnSync([bin, ...args], {
+    cwd: work,
+    stdin: Predicate.isString(input) ? new TextEncoder().encode(input) : input,
+    timeout: 20_000,
+  });
+
+  return { exitCode, stdout: stdout.toString(), stderr: stderr.toString() };
+};
+
+const success = (output: ReturnType<typeof invoke>) => {
+  expect(output.stderr).toBe("");
+  expect(output.exitCode).toBe(0);
+
+  return output.stdout;
+};
+
+const fails = (output: ReturnType<typeof invoke>) => {
+  expect(output.stdout).toBe("");
+  expect(output.stderr).not.toBe("");
+  expect(output.exitCode).toBe(1);
+
+  return output.stderr;
+};
+
+const table = (columns: string[]) => ({
+  type: "DataTable",
+  props: { columns },
+});
+
+const bars = {
+  type: "BarComparison",
+  props: { category: "area", measure: "price", unit: "currency" },
+};
+
+const signed = `{"columns":[{"name":"area","type":"STRING"},{"name":"price","type":"DOUBLE"},{"name":"currency","type":"SYMBOL"}],"dataset":[["A",-20.0700000000000002,"EUR"],["B",0,"EUR"],["C",39.3,"EUR"]],"count":3,"query":"not for display"}`;
+const inspect = (data: string) => invoke(["inspect"], data);
+
+const report = Schema.decodeSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      sha256: Schema.String,
+      receivedRows: Schema.Int,
+      coverage: Schema.String,
+      views: Schema.Record(Schema.String, Schema.Unknown),
+    })
+  )
+);
+
+const render = async (
+  input: string,
+  element: Schema.Json,
+  sha256 = Bun.SHA256.hash(input, "hex")
+) => {
+  const dir = await mkdtemp(path.join(work, "capture-"));
+  const view = path.join(dir, "view.json");
+  await Bun.write(view, JSON.stringify({ sha256, element }));
+  const output = invoke(["render", view, `--outdir=${dir}`], input);
+
+  return {
+    ...output,
+    files: await Promise.all(
+      ["index.html", "index.png"].map(
+        async (name) => await Bun.file(path.join(dir, name)).exists()
+      )
+    ),
+  };
+};
+
+const artifact = Schema.decodeSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      html: Schema.String,
+      png: Schema.String,
+      viewport: Schema.Struct({ width: Schema.Int, height: Schema.Int }),
+      sha256: Schema.String,
+      unverified: Schema.Array(Schema.String),
+    })
+  )
+);
+
+const delivered = async (
+  input: string,
+  run: Awaited<ReturnType<typeof render>>
+) => {
+  const output = artifact(success(run));
+
+  expect(output.sha256).toBe(Bun.SHA256.hash(input, "hex"));
+  expect(output.unverified.length).toBeGreaterThan(0);
+
+  const png = await new Bun.Image(
+    await Bun.file(output.png).bytes()
+  ).metadata();
+
+  expect(png).toMatchObject(output.viewport);
+  const html = await Bun.file(output.html).text();
+  expect(html).not.toContain("<script");
+
+  return html;
+};
+
+const invalidElements = [
+  { ...bars, visible: false },
+  { ...bars, children: [] },
+  { ...bars, props: { ...bars.props, measure: { $state: "/price" } } },
+  { ...bars, props: { ...bars.props, values: ["1"] } },
+  { ...bars, props: { ...bars.props, category: "price" } },
+  { type: "Other", props: {} },
+  table([]),
+  table(["price", "price"]),
+  table(["missing"]),
+];
+
+const full = "[]".padEnd(1_048_576);
+const partial = signed.replace('"count":3', '"count":4');
+
+const multiline = signed
+  .replace('"A"', '"Oslo\\r\\nNorway"')
+  .replace('"B"', '"Copenhagen\\nDenmark"');
+
+const zeros = signed.replace("-20.0700000000000002", "-0").replace("39.3", "0");
+const records = `[{"id":"001","n":459960530011025223,"label":"<script>break()</script>","private":"secret"},{"id":"002","n":3733.08823529411756,"label":null,"private":"secret"}]`;
+
+const runCommands = async () => {
+  const inspection = inspect(signed);
+  const { sha256 } = report(inspection.stdout);
+
+  return {
+    help: invoke(["-h"]),
+    renderHelp: invoke(["render", "--help"]),
+    version: invoke(["--version"]),
+    shortVersion: invoke(["-v"]),
+    invalidArgs: [
+      ["other"],
+      ["render"],
+      ["inspect", "--wizard"],
+      ["render", "--outdir=a", "--outdir=b"],
+    ].map((args) => invoke(args)),
+    full: inspect(full),
+    overflow: inspect(`${full} `),
+    invalidBytes: invoke(["inspect"], new Uint8Array([91, 34, 255, 34, 93])),
+    empty: inspect(""),
+    inspection,
+    partial: inspect(partial),
+    changed: await render(`${signed}\n`, bars, sha256),
+    paged: await render(partial, bars),
+    forbidden: await Promise.all(
+      invalidElements.map(async (element) => await render(signed, element))
+    ),
+    mixed: await render(signed.replace('"EUR"', '"GBP"'), bars),
+    duplicate: await render(signed.replace('"B"', '"A"'), bars),
+    clipped: await render(signed.replace('"B"', `"${"W".repeat(90)}"`), bars),
+    invisible: await render(signed.replace("39.3", "0.0000001"), bars),
+    chart: await render(signed, bars, sha256),
+    multiline: await render(multiline, bars),
+    zeros: await render(zeros, bars),
+    extreme: await render(
+      signed.replace("-20.0700000000000002", "-9e15").replace("39.3", "-3e15"),
+      bars
+    ),
+    table: await render(
+      records,
+      table(["label", "id", "n"]),
+      report(inspect(records).stdout).sha256
+    ),
+  };
+};
+
+let runs: Awaited<ReturnType<typeof runCommands>>;
+
+beforeAll(async () => {
+  runs = await runCommands();
+}, 60_000);
+
+test("the installed binary separates CLI help from diagnostics", () => {
+  expect(success(runs.help)).toContain("inspect");
+  expect(success(runs.renderHelp)).toContain("--outdir");
+  expect(success(runs.version)).toBe(success(runs.shortVersion));
+
+  for (const output of runs.invalidArgs) {
+    fails(output);
+  }
+});
+
+test("stdin is finite UTF-8 JSON, never a silently accepted prefix", () => {
+  expect(report(success(runs.full))).toEqual({
+    sha256: Bun.SHA256.hash(full, "hex"),
+    receivedRows: 0,
+    coverage: "unknown",
+    views: {},
+  });
+  expect(fails(runs.overflow)).toContain("1 MiB");
+  fails(runs.invalidBytes);
+  fails(runs.empty);
+});
+
+test("inspection exposes field choices, not query text or rows; changing whitespace invalidates a view", () => {
+  const text = success(runs.inspection);
+  expect(text).not.toContain("not for display");
+  expect(text).not.toContain("EUR");
+  expect(report(text).views).toMatchObject({
+    BarComparison: {
+      props: {
+        properties: {
+          unit: { enum: ["currency"] },
+          measure: { enum: ["price"] },
+        },
+      },
+    },
+    DataTable: {},
+  });
+  expect(fails(runs.changed)).toContain("SHA-256");
+  expect(report(success(runs.partial))).toMatchObject({
+    coverage: "partial",
+    views: {},
+  });
+  expect(fails(runs.paged)).toContain("Partial");
+});
+
+test("a proposal selects fields only, never expressions, data or layout", () => {
+  expect(runs.mixed.stderr).toContain("unit");
+  expect(runs.duplicate.stderr).toContain("category");
+
+  for (const output of [...runs.forbidden, runs.mixed, runs.duplicate]) {
+    fails(output);
+    expect(output.files).toEqual([false, false]);
+  }
+});
+
+test("signed and all-zero charts have visible units and preserve exact source decimals", async () => {
+  const html = await delivered(signed, runs.chart);
+  expect(html).toContain("-20.0700000000000002");
+  expect(html).toContain("price (EUR) by area");
+  expect(html).toContain("3 received rows");
+  expect(html).not.toContain("not for display");
+  await delivered(zeros, runs.zeros);
+  success(runs.extreme);
+});
+
+test("one line per chart label, original line breaks in table cells", async () => {
+  const html = await delivered(multiline, runs.multiline);
+  expect(html).toContain(">Oslo Norway</tspan>");
+  expect(html).toContain(">Copenhagen Denmark</tspan>");
+  expect(html).toContain("Oslo&#13;\nNorway");
+  expect(html).toContain("Copenhagen\nDenmark");
+});
+
+test("tables preserve identifiers, raw numbers, nulls and text without exposing other fields", async () => {
+  const html = await delivered(records, runs.table);
+
+  for (const value of [
+    "001",
+    "459960530011025223",
+    "3733.08823529411756",
+    "&lt;script&gt;",
+    "<em>NULL</em>",
+  ]) {
+    expect(html).toContain(value);
+  }
+
+  expect(html).not.toContain("secret");
+  expect(html).not.toContain("<svg");
+});
+
+test("clipped labels and invisible nonzero bars cannot produce certified output", () => {
+  for (const output of [runs.clipped, runs.invisible]) {
+    fails(output);
+    expect(output.files).toEqual([false, false]);
+  }
+});

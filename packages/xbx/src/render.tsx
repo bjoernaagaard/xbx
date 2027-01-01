@@ -1,0 +1,302 @@
+import { mkdir, writeFile, unlink } from "node:fs/promises";
+import path from "node:path";
+
+import { nestedToFlat } from "@json-render/core";
+import { renderSpec } from "@json-render/react/server";
+import type { ServerComponents } from "@json-render/react/server";
+import { BarChart } from "@mui/x-charts/BarChart";
+import { ChartsReferenceLine } from "@mui/x-charts/ChartsReferenceLine";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import type { ViewCatalog, ViewElement } from "./catalog.ts";
+import { axisLabel, cellText } from "./result.ts";
+import type { QueryResult } from "./result.ts";
+import { capture } from "./verify.ts";
+import type { ExpectedView } from "./verify.ts";
+
+const styles = `
+body{margin:0 auto;padding:24px;max-width:1050px;background:white;color:#192637;font:16px/1.45 system-ui,sans-serif}
+figure{margin:0}
+figcaption,caption{font-size:21px;font-weight:650;line-height:1.35;text-align:left;padding-bottom:12px;white-space:pre-wrap}
+table{border-collapse:collapse;min-width:50%;margin:12px auto 0}
+th,td{font-weight:400;text-align:left;padding:7px 14px;border-bottom:1px solid #dfe5eb;white-space:pre-wrap}
+thead th{background:#edf3f7;font-weight:600}
+.numeric{text-align:right;font-variant-numeric:tabular-nums}
+em{font-size:0.88em;color:#566578}
+footer{margin-top:16px;color:#46576a;font-size:14px}
+`;
+
+const ordinary = new Intl.NumberFormat("en", { maximumSignificantDigits: 6 });
+
+const scientific = new Intl.NumberFormat("en", {
+  notation: "scientific",
+  maximumSignificantDigits: 6,
+});
+
+const tickLabel = (value: number) => {
+  if (value === 0) {
+    return "0";
+  }
+
+  const magnitude = Math.abs(value);
+
+  return (
+    magnitude < 0.0001 || magnitude >= 1e9 ? scientific : ordinary
+  ).format(value);
+};
+
+const Comparison = ({
+  chart,
+}: {
+  chart: NonNullable<ExpectedView["chart"]>;
+}) => (
+  <figure>
+    <figcaption id="caption">{chart.caption}</figcaption>
+    <div role="img" aria-labelledby="caption">
+      <BarChart
+        id="bars"
+        width={1050}
+        height={chart.labels.length * 32 + 55}
+        layout="horizontal"
+        renderer="svg-single"
+        skipAnimation
+        disableKeyboardNavigation
+        hideLegend
+        series={[{ data: [...chart.values], color: "#246795" }]}
+        margin={{ right: 48 }}
+        xAxis={[
+          {
+            scaleType: "linear",
+            domainLimit: "strict",
+            tickNumber: 5,
+            valueFormatter: tickLabel,
+          },
+        ]}
+        yAxis={[
+          {
+            scaleType: "band",
+            data: [...chart.labels],
+            width: 350,
+            tickLabelInterval: () => true,
+          },
+        ]}
+      >
+        <ChartsReferenceLine x={0} lineStyle={{ stroke: "#22364a" }} />
+      </BarChart>
+    </div>
+  </figure>
+);
+
+const project = (
+  result: QueryResult,
+  headers: readonly string[],
+  comparison: boolean
+) => {
+  const byName = new Map(
+    result.columns.map(({ name }, index) => [name, index])
+  );
+
+  const indices = headers.map((name) => {
+    const index = byName.get(name);
+
+    if (index === undefined) {
+      throw new Error("Selected field missing from result.");
+    }
+
+    return index;
+  });
+
+  const cells = result.rows.map((row) =>
+    indices.map((index) => {
+      const value = row[index];
+
+      if (value === undefined) {
+        throw new Error("Selected field missing from result.");
+      }
+
+      return value;
+    })
+  );
+
+  const rows = cells.map((row) => row.map(cellText));
+
+  const numeric = indices.map((index, i) => {
+    const kinds = result.columns[index]?.kinds;
+
+    return (
+      !(comparison && i === 0) &&
+      kinds?.includes("number") === true &&
+      kinds.every((kind) => kind === "number" || kind === "null")
+    );
+  });
+
+  return { headers, cells, numeric, rows };
+};
+
+type Projection = ReturnType<typeof project>;
+
+const Table = ({
+  data,
+  comparison,
+}: {
+  data: Projection;
+  comparison: boolean;
+}) => (
+  <table>
+    {comparison ? null : <caption>Query result</caption>}
+    <thead>
+      <tr>
+        {data.headers.map((name, i) => (
+          <th
+            key={name}
+            scope="col"
+            className={data.numeric[i] === true ? "numeric" : undefined}
+          >
+            {name}
+          </th>
+        ))}
+      </tr>
+    </thead>
+    <tbody>
+      {data.cells.map((row, index) => (
+        <tr key={index}>
+          {row.map((cell, i) => {
+            const key = data.headers[i];
+
+            if (comparison && i === 0) {
+              return (
+                <th key={key} scope="row">
+                  {cellText(cell)}
+                </th>
+              );
+            }
+
+            return (
+              <td
+                key={key}
+                className={data.numeric[i] === true ? "numeric" : undefined}
+              >
+                {cell === null ? <em>{cellText(cell)}</em> : cellText(cell)}
+              </td>
+            );
+          })}
+        </tr>
+      ))}
+    </tbody>
+  </table>
+);
+
+const documentFor = (
+  result: QueryResult,
+  catalog: ViewCatalog,
+  element: ViewElement
+) => {
+  let expected: ExpectedView | undefined;
+
+  const components: ServerComponents<typeof catalog> = {
+    BarComparison: ({ props: { category, measure, unit } }) => {
+      const headers =
+        unit === undefined ? [category, measure] : [category, measure, unit];
+
+      const data = project(result, headers, true);
+
+      const chart = {
+        caption: `${measure}${unit === undefined ? "" : ` (${data.rows[0]?.[2]})`} by ${category}`,
+        // Gap: SSR cannot measure multiline SVG text. https://mui.com/x/react-charts/quickstart/#server-side-rendering
+        labels: data.rows.map(([label]) => axisLabel(String(label))),
+        values: data.rows.map(([, value]) => Number(value)),
+      };
+
+      expected = { ...data, chart };
+
+      return (
+        <>
+          <Comparison chart={chart} />
+          <Table data={data} comparison />
+        </>
+      );
+    },
+    DataTable: ({ props: { columns } }) => {
+      const data = project(result, columns, false);
+      expected = data;
+
+      return <Table data={data} comparison={false} />;
+    },
+  };
+
+  const content = renderSpec(nestedToFlat(element), { catalog, components });
+
+  if (content === null) {
+    throw new Error("The requested view produced no content.");
+  }
+
+  const html = `<!doctype html>${renderToStaticMarkup(
+    <html lang="en">
+      <head>
+        <meta charSet="utf-8" />
+        <title>Query result</title>
+        <style>{styles}</style>
+      </head>
+      <body>
+        <main>{content}</main>
+        <footer>{result.rows.length} received rows</footer>
+      </body>
+    </html>
+  )}`;
+
+  if (expected === undefined) {
+    throw new Error("No view to verify.");
+  }
+
+  // Upstream: HTML parsing converts literal CR and CRLF to LF. https://html.spec.whatwg.org/multipage/parsing.html#preprocessing-the-input-stream
+  return { html: html.replaceAll("\r", "&#13;"), expected };
+};
+
+export const renderView = async (
+  result: QueryResult,
+  catalog: ViewCatalog,
+  element: ViewElement,
+  outdir: string
+) => {
+  const { html, expected } = documentFor(result, catalog, element);
+  const proof = await capture(html, expected);
+
+  const paths = {
+    html: path.resolve(outdir, "index.html"),
+    png: path.resolve(outdir, "index.png"),
+  };
+
+  await mkdir(outdir, { recursive: true });
+  await writeFile(paths.html, html, { flag: "wx" });
+
+  try {
+    await writeFile(paths.png, new Uint8Array(await proof.png.arrayBuffer()), {
+      flag: "wx",
+    });
+  } catch (error) {
+    await unlink(paths.html);
+    throw error;
+  }
+
+  return {
+    ...paths,
+    viewport: { width: proof.width, height: proof.height },
+    checks: [
+      "table text and alignment",
+      "page fit",
+      ...(expected.chart === undefined
+        ? []
+        : ["chart caption and labels", "bar geometry"]),
+    ],
+    unverified: [
+      "upstream completeness and field semantics",
+      ...(expected.chart !== undefined && expected.headers.length === 2
+        ? [
+            "No unit field bound. Confirm that the measure uses comparable units.",
+          ]
+        : []),
+      "contrast and accessibility compliance",
+      "readability outside the captured viewport",
+    ],
+  };
+};
