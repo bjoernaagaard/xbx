@@ -18,7 +18,12 @@ const PACKAGE_SCRIPTS = [
 export default defineConfig({
   env: core.env,
   extends: [core, landmines, antiSlop],
-  ignorePatterns: [...(core.ignorePatterns ?? []), "out/**", "dist/**"],
+  ignorePatterns: [
+    ...(core.ignorePatterns ?? []),
+    "out/**",
+    "dist/**",
+    "sources/**",
+  ],
   jsPlugins: landmines.jsPlugins,
   options: { typeAware: true },
   overrides: [
