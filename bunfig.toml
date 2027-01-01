@@ -1,0 +1,26 @@
+telemetry = false
+
+[install]
+exact = true
+minimumReleaseAge = 259200
+minimumReleaseAgeExcludes = [
+  "@types/bun",
+  "@types/react",
+  "@types/react-dom",
+  "ultracite",
+  "@interfere/landmines",
+  "effect",
+  "@effect/platform-bun",
+  "@effect/platform-node-shared",
+  "@effect/tsgo",
+  "@effect/tsgo-linux-x64",
+  "@effect/tsgo-linux-arm64",
+  "@effect/tsgo-darwin-arm64",
+  "@effect/tsgo-darwin-x64",
+  "@effect/tsgo-win32-x64",
+  "@json-render/core",
+  "@json-render/react",
+  "zod",
+  "react",
+  "react-dom",
+]

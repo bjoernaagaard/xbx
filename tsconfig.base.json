@@ -1,0 +1,84 @@
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "jsx": "react-jsx",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "allowJs": false,
+    "types": ["bun"],
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedUnstableApis": [
+          "effect/cli",
+          "effect/FileSystem",
+          "effect/PlatformError",
+          "effect/process",
+          "effect/Stdio",
+          "effect/Stream",
+          "@effect/platform-bun"
+        ],
+        "diagnosticSeverity": {
+          "abortControllerInEffect": "error",
+          "allOfMapToForEach": "error",
+          "catchUnfailableEffect": "error",
+          "duplicatePackage": "error",
+          "effectSleepZeroToYieldNow": "error",
+          "effectTryWithoutCatch": "error",
+          "extendsNativeError": "error",
+          "floatingEffect": "error",
+          "globalConsoleInEffect": "error",
+          "globalDateInEffect": "error",
+          "globalErrorInEffectCatch": "error",
+          "globalErrorInEffectFailure": "error",
+          "globalTimersInEffect": "error",
+          "leakingRequirements": "error",
+          "missingReturnYieldStar": "error",
+          "missingStarInYieldEffectGen": "error",
+          "outdatedApi": "error",
+          "promiseAllInEffect": "error",
+          "promiseRaceInEffect": "error",
+          "returnEffectInGen": "error",
+          "runEffectInsideEffect": "error",
+          "schemaNumber": "error",
+          "scopeInLayerEffect": "error",
+          "serviceNotAsClass": "error",
+          "tryCatchInEffectGen": "error",
+          "unknownInEffectCatch": "error",
+          "unnecessaryFailYieldableError": "error"
+        },
+        "overrides": [
+          {
+            "include": [
+              "**/*.test.ts",
+              "**/*.test.tsx",
+              "**/src/testing/**/*.ts",
+              "**/src/testing/**/*.tsx"
+            ],
+            "options": {
+              "diagnosticSeverity": {
+                "promiseAllInEffect": "off"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "composite": true,
+    "emitDeclarationOnly": true,
+    "outDir": "${configDir}/out"
+  }
+}

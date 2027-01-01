@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "."
+  },
+  "include": ["oxlint.config.ts", "oxfmt.config.ts"],
+  "references": []
+}

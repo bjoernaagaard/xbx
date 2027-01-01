@@ -1,19 +1,63 @@
 {
   "name": "@dynd/xbx",
   "version": "0.0.1",
+  "private": true,
   "description": "XBX: Correct-by-construction figure and UI renderer built on json-render, Bun, and Effect",
-  "license": "MIT",
   "homepage": "https://github.com/bjoernaagaard/xbx#readme",
   "bugs": {
     "url": "https://github.com/bjoernaagaard/xbx/issues"
   },
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/bjoernaagaard/xbx.git"
   },
+  "workspaces": {
+    "packages": [
+      "packages/*",
+      "apps/*"
+    ],
+    "catalog": {
+      "@effect/platform-bun": "4.2.3",
+      "@json-render/core": "0.24.0",
+      "@json-render/react": "0.24.0",
+      "effect": "4.2.3",
+      "react": "19.3.1",
+      "react-dom": "19.3.1",
+      "zod": "4.6.7"
+    }
+  },
   "type": "module",
-  "files": [
-    "README.md",
-    "LICENSE"
-  ]
+  "scripts": {
+    "fix": "bun fmt && bun lint --fix",
+    "typecheck": "bun run --parallel verify:check verify:effect-tsgo",
+    "verify": "bun run verify:checks && bun run verify:test",
+    "verify:check": "bun check -b",
+    "verify:checks": "bun run --parallel verify:fmt verify:lint verify:check verify:effect-tsgo",
+    "verify:effect-tsgo": "bunx --bun effect-tsgo tsc -b --force",
+    "verify:fmt": "bun fmt --check",
+    "verify:lint": "bun lint --deny-warnings",
+    "verify:test": "bun test --pass-with-no-tests"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@effect/tsgo": "0.81.1",
+    "@interfere/landmines": "0.5.0",
+    "@json-render/core": "catalog:",
+    "@json-render/react": "catalog:",
+    "@types/bun": "1.5.0",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "effect": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "ultracite": "8.4.4",
+    "zod": "catalog:"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  },
+  "engines": {
+    "bun": ">=1.5.0"
+  }
 }
