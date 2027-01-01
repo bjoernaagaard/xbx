@@ -95,6 +95,56 @@ test("the unmodified signed chart passes before fault injection", async () => {
   expect(proof.width).toBe(1100);
 });
 
+describe("WCAG 2.2 contrast", () => {
+  test.each([
+    [
+      "a tick just below 4.5:1",
+      "<tspan>Area 1",
+      '<tspan fill="#777">Area 1',
+      "text contrast 4.48:1",
+    ],
+    [
+      "a translucent label group",
+      'class="MuiChartsAxis-directionY"',
+      'class="MuiChartsAxis-directionY" opacity="0.3"',
+      "text contrast",
+    ],
+    ["a faint nonzero bar", "#246795", "#aaa", "bar contrast"],
+    [
+      "a faint zero line",
+      'd="M 541',
+      'stroke-opacity="0.2" d="M 541',
+      "reference line contrast",
+    ],
+    [
+      "a dark header on its own dark surface",
+      'scope="col"',
+      'style="background:#192637;color:#22364a" scope="col"',
+      "text contrast",
+    ],
+    [
+      "a dark-on-dark label in the export alone",
+      "<tspan>Area 1",
+      '<tspan fill="#14181e">Area 1',
+      "dark.svg text contrast 1.00:1",
+    ],
+  ])("rejects %s", async (_, from, to, message) => {
+    await expect(broken(from, to)).rejects.toThrow(message);
+  });
+
+  test("accepts 3:1 for large text and 4.5:1 for ordinary text", async () => {
+    const html = signedPage
+      .replace(
+        "<figcaption ",
+        '<figcaption style="font: bold 19px sans-serif;color:#888" '
+      )
+      .replace('scope="col"', 'style="color:#767676" scope="col"');
+
+    const proof = await capture(html, signed);
+    expect(proof.width).toBe(1100);
+  });
+});
+
 describe("rejected charts", () => {
   test.each([
     ["a shortened bar", 'width="479"', 'width="470"', "bars do not match"],

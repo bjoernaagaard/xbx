@@ -1,6 +1,6 @@
 # xbx
 
-xbx turns a JSON result from a database or API into a bar chart or a table. You or your agent choose the columns. xbx reads the values from the result, checks the figure in Chrome and saves a PNG and an offline HTML page.
+xbx turns a JSON result from a database or API into a bar chart or a table. You or your agent choose the columns. xbx reads the values from the result, checks the figure in Chrome and saves light and dark SVGs, a PNG and an offline HTML page.
 
 [Install](#install) · [Try the example](#try-the-example) · [Use your own data](#use-your-own-data) · [Review a React chart](#review-a-react-chart) · [Troubleshooting](#troubleshooting)
 
@@ -80,7 +80,21 @@ Pass the view file by name and send the original rows to `render` through `<`.
 bun xbx render out/view.json --outdir out/report < out/result.json
 ```
 
-Open the `png` and `html` paths in the response. Read `checks` and `unverified` before sharing the figure. xbx checks table text, numeric alignment and page fit. For bars it also checks the caption, labels, zero line, direction and length. These checks cover one desktop view. Judge readability, contrast and accessibility separately.
+Open the `png` and `html` paths in the response for the full report. For a standalone figure, use `svg.light` (`light.svg`) or `svg.dark` (`dark.svg`). Both SVGs have an opaque background and need no scripts or external styles. `BarComparison` exports the caption and plot; the exact values remain in the report table. `DataTable` exports the selected columns and rows.
+
+Read `checks` and `unverified` before sharing. xbx checks table text, numeric alignment and page fit. For bars it also checks the caption, labels, zero line, direction and length. On the page and in each SVG, xbx checks [WCAG 2.2 text contrast](https://www.w3.org/TR/WCAG22/#contrast-minimum) against the background (4.5:1, or 3:1 for large text) and [non-text contrast](https://www.w3.org/TR/WCAG22/#non-text-contrast) for bars, axes and the zero line (3:1). Check readability at the final display size and provide alternative text. These checks do not establish full accessibility compliance.
+
+For example, in a Sphinx page using `pydata_sphinx_theme`, let the page's theme select the image:
+
+```rst
+.. image:: report/light.svg
+   :class: only-light
+   :alt: California leads the eight states with 4,395 MW of installed solar capacity.
+
+.. image:: report/dark.svg
+   :class: only-dark
+   :alt: California leads the eight states with 4,395 MW of installed solar capacity.
+```
 
 If you're automating this, check the exit status first. On success, `inspect` and `render` each write one JSON object to standard output. On failure, they exit nonzero and explain why on standard error.
 
@@ -136,7 +150,7 @@ Cells can contain strings, numbers, booleans or `null`. Use strings for IDs such
 | Empty input | Check whether the query succeeded. `[]` means no rows. An empty stream isn't JSON. |
 | SHA-256 mismatch | Reuse the saved result. Even adding a newline changes the fingerprint. If you changed the data, inspect it again and update the view. |
 | Labels overlap or a bar is too short to see | Use a table. If the page exceeds 16,384 pixels in height, narrow the query. |
-| A file already exists | Choose a new `--outdir`. xbx won't replace either file. |
+| A file already exists | Choose a new `--outdir`. xbx won't replace any of the four files. |
 
 Run `bun verify` to check formatting, lint, types and all tests.
 
