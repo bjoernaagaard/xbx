@@ -140,12 +140,15 @@ Cells can contain strings, numbers, booleans or `null`. Use strings for IDs such
 
 Run `bun verify` to check formatting, lint, types and all tests.
 
-## Release a new version
+## Releases
 
-Raise the version in your pull request:
+Merging a pull request is the whole release. GitHub Actions runs all checks, and [semantic-release](https://semantic-release.gitbook.io) picks the version, publishes it to npm and creates a GitHub release. The commit title on `main` decides the version:
 
-```sh
-(cd packages/xbx && bun pm version patch --no-git-tag-version) && bun install
-```
+| Title starts with                   | Result                              |
+| ----------------------------------- | ----------------------------------- |
+| `fix:` or `perf:`                   | Patch release, as in 0.1.1 to 0.1.2 |
+| `feat:`                             | Minor release, as in 0.1.2 to 0.2.0 |
+| `feat!:` or another breaking change | Major release                       |
+| `docs:`, `test:`, `ci:` or `chore:` | No release                          |
 
-Use `minor` or `major` instead of `patch` for larger changes. When the pull request is merged, GitHub Actions runs all checks, publishes the version to npm and creates a GitHub release. Merges that keep the same version publish nothing.
+Use `fix:` for a dependency update that users should get. The version in `packages/xbx/package.json` stays at 0.0.0 because the release sets the real number.

@@ -58,6 +58,7 @@
     "effect": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "semantic-release": "26.0.3",
     "ultracite": "8.4.4",
     "zod": "catalog:"
   },
