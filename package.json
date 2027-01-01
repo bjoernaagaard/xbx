@@ -1,0 +1,19 @@
+{
+  "name": "xbx",
+  "version": "0.0.1",
+  "description": "XBX: Correct-by-construction figure and UI renderer built on json-render, Bun, and Effect",
+  "license": "MIT",
+  "homepage": "https://github.com/bjoernaagaard/xbx#readme",
+  "bugs": {
+    "url": "https://github.com/bjoernaagaard/xbx/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bjoernaagaard/xbx.git"
+  },
+  "type": "module",
+  "files": [
+    "README.md",
+    "LICENSE"
+  ]
+}
