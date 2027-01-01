@@ -1,6 +1,5 @@
 {
-  "name": "@dynd/xbx",
-  "version": "0.0.1",
+  "name": "xbx-workspace",
   "private": true,
   "description": "xbx: Correct-by-construction figure and UI renderer built on json-render, Bun, and Effect",
   "homepage": "https://github.com/bjoernaagaard/xbx#readme",
@@ -47,7 +46,7 @@
     "verify:test": "bun test"
   },
   "devDependencies": {
-    "@dynd/xbx-cli": "workspace:*",
+    "@dynd/xbx": "workspace:*",
     "@effect/platform-bun": "catalog:",
     "@effect/tsgo": "0.81.1",
     "@interfere/landmines": "0.5.0",

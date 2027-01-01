@@ -2,7 +2,17 @@
 
 xbx turns a JSON result from a database or API into a bar chart or a table. You or your agent choose the columns. xbx reads the values from the result, checks the figure in Chrome and saves a PNG and an offline HTML page.
 
-[Try the example](#try-the-example) · [Use your own data](#use-your-own-data) · [Review a React chart](#review-a-react-chart) · [Troubleshooting](#troubleshooting)
+[Install](#install) · [Try the example](#try-the-example) · [Use your own data](#use-your-own-data) · [Review a React chart](#review-a-react-chart) · [Troubleshooting](#troubleshooting)
+
+## Install
+
+xbx is on npm as [`@dynd/xbx`](https://www.npmjs.com/package/@dynd/xbx). It needs Bun 1.5 and Google Chrome.
+
+```sh
+bun add --global @dynd/xbx
+```
+
+You can then run `xbx` in any folder. The commands below use `bun xbx`, which runs the copy in this repository.
 
 ## Try the example
 
@@ -129,3 +139,13 @@ Cells can contain strings, numbers, booleans or `null`. Use strings for IDs such
 | A file already exists | Choose a new `--outdir`. xbx won't replace either file. |
 
 Run `bun verify` to check formatting, lint, types and all tests.
+
+## Release a new version
+
+Raise the version in your pull request:
+
+```sh
+(cd packages/xbx && bun pm version patch --no-git-tag-version) && bun install
+```
+
+Use `minor` or `major` instead of `patch` for larger changes. When the pull request is merged, GitHub Actions runs all checks, publishes the version to npm and creates a GitHub release. Merges that keep the same version publish nothing.

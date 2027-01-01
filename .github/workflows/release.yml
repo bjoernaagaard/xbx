@@ -1,0 +1,81 @@
+# npm trusts this filename to publish @dynd/xbx. Renaming it breaks releases.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check for a new version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      pending: ${{ steps.version.outputs.pending }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(jq -r .version packages/xbx/package.json)"
+          released="$(gh release list --limit 1000 --json tagName --jq "any(.[]; .tagName == \"v$version\")")"
+          pending=true
+          if [ "$released" = true ]; then pending=false; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "pending=$pending" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: check
+    if: needs.check.outputs.pending == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish to npm and GitHub
+    needs: [check, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.5.0"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+
+      # bun publish cannot use npm trusted publishing, so Bun packs and npm uploads.
+      - name: Publish to npm
+        run: |
+          if npm view "@dynd/xbx@$VERSION" version > /dev/null 2>&1; then
+            echo "@dynd/xbx@$VERSION is already on npm."
+          else
+            bun pm pack --cwd packages/xbx --filename "$RUNNER_TEMP/xbx.tgz"
+            npm publish "$RUNNER_TEMP/xbx.tgz" --access public
+          fi
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes

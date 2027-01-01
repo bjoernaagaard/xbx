@@ -1,6 +1,6 @@
 # xbx
 
-xbx is a figure and UI system built on Bun, Effect v4, and `@json-render/*`. The goal is to turn research-backed visualization and UI rules into typed, verifiable artifacts—both when reviewing existing React UI and when creating new figures or dashboards from data. The private `packages/xbx` workspace provides `inspect` and `render`. See `README.md` for the supported inputs, views and limits.
+xbx is a figure and UI system built on Bun, Effect v4, and `@json-render/*`. The goal is to turn research-backed visualization and UI rules into typed, verifiable artifacts—both when reviewing existing React UI and when creating new figures or dashboards from data. The `packages/xbx` workspace, published to npm as `@dynd/xbx`, provides `inspect` and `render`. See `README.md` for the supported inputs, views and limits.
 
 ## Context you cannot infer from config alone
 
