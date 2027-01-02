@@ -14,7 +14,7 @@ import { CHART_WIDTH, MIN_TEXT_PX } from "./legibility.ts";
 import { axisLabel, cellText } from "./result.ts";
 import type { QueryResult } from "./result.ts";
 import { themes } from "./svg.ts";
-import { capture, measureLabels } from "./verify.ts";
+import { barDomain, capture, measureLabels } from "./verify.ts";
 import type { BarPlot, ExpectedView, LabelWidths } from "./verify.ts";
 import { xyPlot } from "./xy-plot.ts";
 import { StepLine } from "./xy.tsx";
@@ -63,8 +63,7 @@ const chartLayout = (
   values: readonly number[],
   { category, value }: LabelWidths
 ) => {
-  const low = Math.min(0, ...values);
-  const high = Math.max(0, ...values);
+  const { low, high } = barDomain(values);
   const tickWidth = value + LABEL_GAP;
   const endMargin = Math.ceil(tickWidth / 2);
 
@@ -80,6 +79,8 @@ const chartLayout = (
   return {
     categoryWidth,
     endMargin,
+    domainLimit:
+      low < 0 ? () => ({ min: low, max: high }) : ("strict" as const),
     tickNumber: Math.min(Math.max(fitting, fewest), 5),
     valueFormatter: tickFormatter(
       fitting < fewest && Math.max(-low, high) >= SHORTER_IN_SCIENTIFIC
@@ -89,7 +90,7 @@ const chartLayout = (
 
 const Comparison = ({
   chart,
-  layout: { categoryWidth, endMargin, tickNumber, valueFormatter },
+  layout: { categoryWidth, endMargin, domainLimit, tickNumber, valueFormatter },
 }: {
   chart: BarPlot;
   layout: ReturnType<typeof chartLayout>;
@@ -111,7 +112,7 @@ const Comparison = ({
         xAxis={[
           {
             scaleType: "linear",
-            domainLimit: "strict",
+            domainLimit,
             tickNumber,
             tickLabelStyle: { fontSize: LABEL_PX },
             valueFormatter,

@@ -17,6 +17,13 @@ export interface BarPlot {
   caption: string;
 }
 
+export const barDomain = (values: readonly number[]) => {
+  const low = Math.min(0, ...values);
+  const high = Math.max(0, ...values);
+
+  return { low: low < 0 ? low - (high - low) * 0.04 : low, high };
+};
+
 export interface ExpectedView {
   headers: readonly string[];
   rows: readonly (readonly string[])[];
@@ -158,8 +165,8 @@ const barProblems = (
   axis: Mark,
   zeroLine: Mark
 ) => {
-  const low = Math.min(0, ...values);
-  const span = Math.max(0, ...values) - low;
+  const { low, high } = barDomain(values);
+  const span = high - low;
   const scale = span === 0 ? 0 : (axis.right - axis.left) / span;
   const zero = span === 0 ? zeroLine.left : axis.left - low * scale;
 

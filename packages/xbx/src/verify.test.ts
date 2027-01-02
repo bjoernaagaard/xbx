@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { capture } from "./verify.ts";
+import { barDomain, capture } from "./verify.ts";
 import type { ExpectedView } from "./verify.ts";
 import { xyPlot } from "./xy-plot.ts";
 import { StepLine } from "./xy.tsx";
@@ -27,8 +27,8 @@ const figure = ({
   values,
   caption,
 }: ReturnType<typeof view>["chart"]) => {
-  const low = Math.min(0, ...values);
-  const span = Math.max(0, ...values) - low;
+  const { low, high } = barDomain(values);
+  const span = high - low;
 
   const x = (value: number) =>
     AXIS_LEFT +
@@ -116,8 +116,8 @@ describe("WCAG 2.2 contrast", () => {
     ["a faint nonzero bar", "#246795", "#aaa", "bar contrast"],
     [
       "a faint zero line",
-      'd="M 541',
-      'stroke-opacity="0.2" d="M 541',
+      'd="M 559',
+      'stroke-opacity="0.2" d="M 559',
       "reference line contrast",
     ],
     [
@@ -174,8 +174,8 @@ describe("text size in a documentation column", () => {
 
 describe("rejected charts", () => {
   test.each([
-    ["a shortened bar", 'width="479"', 'width="470"', "bars do not match"],
-    ["a reversed bar", 'x="350" y="3"', 'x="541" y="3"', "bars do not match"],
+    ["a shortened bar", 'width="460"', 'width="450"', "bars do not match"],
+    ["a reversed bar", 'x="376" y="3"', 'x="560" y="3"', "bars do not match"],
     ["a missing bar", "MuiBarChart-element", "gone", "2 bars, expected 3"],
     ["a transparent bar", "#246795", "none", "bars are hidden"],
     [
@@ -184,7 +184,7 @@ describe("rejected charts", () => {
       'style="clip-path:inset(0 40px 0 0)"',
       "bars are hidden or clipped",
     ],
-    ["a moved zero line", "M 541", "M 560", "not at zero"],
+    ["a moved zero line", "M 559", "M 580", "not at zero"],
     ["a wrong category", "<tspan>Area 2", "<tspan>Area 9", "category labels"],
     [
       "a zero-width label",

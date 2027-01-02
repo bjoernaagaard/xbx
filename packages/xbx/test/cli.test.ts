@@ -570,6 +570,7 @@ test("both SVGs open independently with the same signed chart, caption and label
       bar: string;
       labels: string[];
       widths: number[];
+      negativeGap: number;
       title: string;
       external: boolean;
     }>(`(() => {
@@ -581,6 +582,7 @@ test("both SVGs open independently with the same signed chart, caption and label
         bar: getComputedStyle(bars[0]).fill,
         labels: [...root.querySelectorAll("text")].map(node => node.textContent),
         widths: bars.map(node => node.getBoundingClientRect().width),
+        negativeGap: bars[0].getBoundingClientRect().left - root.querySelector(".MuiChartsAxis-directionY .MuiChartsAxis-line").getBoundingClientRect().left,
         title: root.querySelector("title").textContent,
         external: Boolean(root.querySelector("script, foreignObject, image, [href]")),
       };
@@ -595,6 +597,8 @@ test("both SVGs open independently with the same signed chart, caption and label
     expect(light.labels).toContain(label);
   }
 
+  expect(light.negativeGap).toBeGreaterThan(1);
+  expect(dark.negativeGap).toBe(light.negativeGap);
   expect(light.widths).toHaveLength(3);
   expect(light.widths[1]).toBe(0);
   expect(light.external).toBe(false);
