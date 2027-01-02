@@ -1,6 +1,6 @@
 import type { XYPlot } from "./xy-plot.ts";
 
-const check = ({ x, xKind, end, series, xLabel, yLabel }: XYPlot) => {
+const check = ({ x, xKind, end, series, band, xLabel, yLabel }: XYPlot) => {
   const svg = document.querySelector("svg");
   const xAxis = svg?.querySelector('[data-axis="x"]');
   const yAxis = svg?.querySelector('[data-axis="y"]');
@@ -59,9 +59,14 @@ const check = ({ x, xKind, end, series, xLabel, yLabel }: XYPlot) => {
   const top = ySeg.start.y;
   const errors: string[] = [];
   const text = [...svg.querySelectorAll("text")];
-  const keys = [...svg.querySelectorAll("polyline:not([data-plot])")];
+
+  const keys = [
+    ...svg.querySelectorAll('polyline:not([data-plot]), rect[data-band="key"]'),
+  ];
+
   const labels = [...svg.querySelectorAll("[data-key]")];
   const lines = [...svg.querySelectorAll("polyline[data-plot]")];
+  const polygons = [...svg.querySelectorAll("polygon")];
   const boxes = [...text, ...keys].map((node) => node.getBoundingClientRect());
 
   const hasName = () => {
@@ -111,7 +116,9 @@ const check = ({ x, xKind, end, series, xLabel, yLabel }: XYPlot) => {
 
   if (
     !hasName() ||
-    ![svg, xAxis, yAxis, ...text, ...keys, ...lines].every(shown) ||
+    ![svg, xAxis, yAxis, ...text, ...keys, ...lines, ...polygons].every(
+      shown
+    ) ||
     !axesAligned() ||
     !labelsFit()
   ) {
@@ -293,13 +300,92 @@ const check = ({ x, xKind, end, series, xLabel, yLabel }: XYPlot) => {
   const horizontal = scale("x", left, right);
   const vertical = scale("y", bottom, top);
 
+  const legendCount = series.length + Number(band !== undefined);
+
   if (
     lines.length !== series.length ||
-    keys.length !== series.length ||
-    labels.length !== series.length
+    polygons.length !== Number(band !== undefined) ||
+    keys.length !== legendCount ||
+    labels.length !== legendCount
   ) {
     return [...errors, "missing XY series or labels"];
   }
+
+  const matches = (
+    mark: SVGPolylineElement | SVGPolygonElement,
+    values: readonly number[],
+    step: boolean,
+    returning?: readonly number[]
+  ) => {
+    const matrix = mark.getScreenCTM();
+
+    const vertices = Array.from(mark.points, (point) =>
+      point.matrixTransform(matrix ?? undefined)
+    );
+
+    const count = step ? 2 * x.length - Number(end === undefined) : x.length;
+
+    const displaced = vertices.some((point, i) => {
+      const j = i < count ? i : 2 * count - 1 - i;
+      const edge = i < count ? values : returning;
+      const coordinate = x[step ? Math.ceil(j / 2) : j] ?? end;
+      const value = edge?.[step ? Math.floor(j / 2) : j];
+
+      return (
+        coordinate === undefined ||
+        value === undefined ||
+        !near(point.x, horizontal(coordinate)) ||
+        !near(point.y, vertical(value)) ||
+        point.y < top - tolerance ||
+        point.y > bottom + tolerance ||
+        point.x < left - tolerance ||
+        point.x > right + tolerance
+      );
+    });
+
+    return vertices.length === (returning ? 2 * count : count) && !displaced;
+  };
+
+  const checkBand = () => {
+    if (!band) {
+      return;
+    }
+
+    const [polygon] = polygons;
+    const key = keys.at(-1);
+    const name = labels.at(-1);
+
+    if (
+      !polygon ||
+      polygon.dataset["band"] !== "plot" ||
+      !(key instanceof SVGRectElement) ||
+      !name
+    ) {
+      errors.push("missing band or key");
+
+      return;
+    }
+
+    if (!matches(polygon, band.upper, band.step, band.lower)) {
+      errors.push("band vertices differ from the source bounds");
+    }
+
+    const swatch = key.getBoundingClientRect();
+    const labelBox = name.getBoundingClientRect();
+
+    if (
+      name.textContent !== band.label ||
+      getComputedStyle(polygon).fill !== getComputedStyle(key).fill ||
+      swatch.height < 1 ||
+      swatch.right >= labelBox.left ||
+      swatch.top <= labelBox.top ||
+      swatch.bottom >= labelBox.bottom
+    ) {
+      errors.push("band label or fill differs from its key");
+    }
+  };
+
+  checkBand();
 
   const patterns = new Set<string>();
 
@@ -336,31 +422,7 @@ const check = ({ x, xKind, end, series, xLabel, yLabel }: XYPlot) => {
       errors.push("series label or stroke differs from its key");
     }
 
-    const matrix = line.getScreenCTM();
-
-    const vertices = Array.from(line.points, (point) =>
-      point.matrixTransform(matrix ?? undefined)
-    );
-
-    const count = step ? 2 * x.length - Number(end === undefined) : x.length;
-
-    const displaced = vertices.some((point, j) => {
-      const coordinate = x[step ? Math.ceil(j / 2) : j] ?? end;
-      const value = values[step ? Math.floor(j / 2) : j];
-
-      return (
-        coordinate === undefined ||
-        value === undefined ||
-        !near(point.x, horizontal(coordinate)) ||
-        !near(point.y, vertical(value)) ||
-        point.y < top - tolerance ||
-        point.y > bottom + tolerance ||
-        point.x < left - tolerance ||
-        point.x > right + tolerance
-      );
-    });
-
-    if (vertices.length !== count || displaced) {
+    if (!matches(line, values, step)) {
       errors.push("XY vertices or step jumps differ from the source");
     }
   };

@@ -101,9 +101,9 @@ export interface XYWidths {
 
 const DEFAULT_WIDTHS: XYWidths = { series: 0, xTick: 0, yTick: 0, yTitle: 0 };
 
-const stroke = (index: number) => ({
+const stroke = (index: number, colors: readonly string[]) => ({
   "data-series": index,
-  stroke: at(themes.light.series, index),
+  stroke: at(colors, index),
   strokeDasharray: at(patterns, index),
   strokeWidth: 2.6,
   fill: "none",
@@ -239,48 +239,17 @@ const horizontalNumberAxis = (
   };
 };
 
-// Gap: MUI puts its HTML legend outside the exported SVG. https://unpkg.com/@mui/x-charts@9.20.0/ChartsLegend/ChartsLegend.js
-// Gap: MUI stepAfter draws a path; Chrome exposes individual vertices on polylines, not paths. https://unpkg.com/@mui/x-charts@9.20.0/LineChart/AnimatedLine.js
-export const StepLine = ({
-  chart,
-  widths = DEFAULT_WIDTHS,
-}: {
-  chart: XYPlot;
-  widths?: XYWidths;
-}) => {
-  const { x, xKind, end, series, xLabel, yLabel } = chart;
-  const yTitleWidth = widths.yTitle || 18;
-  const yTickWidth = widths.yTick || 32;
-  const xTickWidth = widths.xTick || (xKind === "date" ? 64 : 32);
-  const yTitleX = EDGE_PAD + yTitleWidth / 2;
-
-  const yAxisLeft = Math.ceil(
-    EDGE_PAD + yTitleWidth + LABEL_GAP + yTickWidth + TICK_TEXT_GAP
-  );
-
-  const xHalf = Math.ceil(xTickWidth / 2) + 8;
-  const right = CHART_WIDTH - Math.max(16, xHalf);
-  const left = Math.min(Math.max(yAxisLeft, xHalf), right - MIN_PLOT_WIDTH);
-  const keyWidth = 50;
-  const columnWidth = 320;
-
-  const columns =
-    series.length > 1 && widths.series + keyWidth + LABEL_GAP <= columnWidth
-      ? 2
-      : 1;
-
-  const top = 26 * Math.ceil(series.length / columns) + 32;
-  const bottom = top + 280;
-  const tickBaseline = 27;
-  const titleBaseline = bottom + tickBaseline + 28;
-  const last = end ?? at(x, x.length - 1);
-
-  const { position: horizontal, ticks: xTicks } =
-    xKind === "date"
-      ? horizontalDateAxis(at(x, 0), last, left, right, widths.xTick)
-      : horizontalNumberAxis(at(x, 0), last, left, right, widths.xTick);
-
+const verticalAxis = (
+  { series, band }: XYPlot,
+  bottom: number,
+  top: number
+) => {
   const values = series.flatMap((line) => line.values);
+
+  if (band) {
+    values.push(...band.lower, ...band.upper);
+  }
+
   const min = Math.min(...values);
   const max = Math.max(...values);
   const allZero = min === 0 && max === 0;
@@ -302,23 +271,89 @@ export const StepLine = ({
     }
   }
 
-  const vertical = scaleLinear([lower, upper], [bottom, top]).nice(6);
+  return scaleLinear([lower, upper], [bottom, top]).nice(6);
+};
 
+// Gap: MUI puts its HTML legend outside the exported SVG. https://unpkg.com/@mui/x-charts@9.20.0/ChartsLegend/ChartsLegend.js
+// Gap: MUI stepAfter draws a path; Chrome exposes individual vertices on polylines, not paths. https://unpkg.com/@mui/x-charts@9.20.0/LineChart/AnimatedLine.js
+export const StepLine = ({
+  chart,
+  widths = DEFAULT_WIDTHS,
+}: {
+  chart: XYPlot;
+  widths?: XYWidths;
+}) => {
+  const { x, xKind, end, series, band, xLabel, yLabel } = chart;
+  const legend = band ? [...series, band] : series;
+  const colors = band ? themes.light.bandSeries : themes.light.series;
+  const yTitleWidth = widths.yTitle || 18;
+  const yTickWidth = widths.yTick || 32;
+  const xTickWidth = widths.xTick || (xKind === "date" ? 64 : 32);
+  const yTitleX = EDGE_PAD + yTitleWidth / 2;
+
+  const yAxisLeft = Math.ceil(
+    EDGE_PAD + yTitleWidth + LABEL_GAP + yTickWidth + TICK_TEXT_GAP
+  );
+
+  const xHalf = Math.ceil(xTickWidth / 2) + 8;
+  const right = CHART_WIDTH - Math.max(16, xHalf);
+  const left = Math.min(Math.max(yAxisLeft, xHalf), right - MIN_PLOT_WIDTH);
+  const keyWidth = 50;
+  const columnWidth = 320;
+
+  const columns =
+    legend.length > 1 && widths.series + keyWidth + LABEL_GAP <= columnWidth
+      ? 2
+      : 1;
+
+  const top = 26 * Math.ceil(legend.length / columns) + 32;
+  const bottom = top + 280;
+  const tickBaseline = 27;
+  const titleBaseline = bottom + tickBaseline + 28;
+  const last = end ?? at(x, x.length - 1);
+
+  const { position: horizontal, ticks: xTicks } =
+    xKind === "date"
+      ? horizontalDateAxis(at(x, 0), last, left, right, widths.xTick)
+      : horizontalNumberAxis(at(x, 0), last, left, right, widths.xTick);
+
+  const vertical = verticalAxis(chart, bottom, top);
   const yTicks = vertical.ticks(6);
   const formatY = tickFormatter(yTicks, false);
-  const title = `${chart.hasQuantity ? `${yLabel}: ` : ""}${series.map((line) => line.label).join(", ")} by ${xLabel}`;
+  const title = `${chart.hasQuantity ? `${yLabel}: ` : ""}${legend.map((line) => line.label).join(", ")} by ${xLabel}`;
+
+  const points = (data: readonly number[], step: boolean) =>
+    data.flatMap((value, j) => {
+      const y = vertical(value);
+      const start = `${horizontal(at(x, j))},${y}`;
+      const next = x[j + 1] ?? end;
+
+      return step && next !== undefined
+        ? [start, `${horizontal(next)},${y}`]
+        : [start];
+    });
 
   return (
     <figure>
       <div role="img" aria-label={title}>
         <svg width={CHART_WIDTH} height={titleBaseline + 11} aria-label={title}>
           <g fontSize={14}>
-            {series.map(({ label }, i) => (
+            {legend.map(({ label }, i) => (
               <g
                 key={label}
                 transform={`translate(${12 + (i % columns) * columnWidth},${14 + Math.floor(i / columns) * 26})`}
               >
-                <polyline {...stroke(i)} points="0,0 40,0" />
+                {i === series.length ? (
+                  <rect
+                    data-band="key"
+                    y={-6}
+                    width={40}
+                    height={12}
+                    fill={themes.light.band}
+                  />
+                ) : (
+                  <polyline {...stroke(i, colors)} points="0,0 40,0" />
+                )}
                 <text
                   data-key=""
                   x={keyWidth}
@@ -394,26 +429,24 @@ export const StepLine = ({
                 </text>
               </g>
             ))}
-            {series.map(({ values: data, step, label }, i) => {
-              const points = data.flatMap((value, j) => {
-                const y = vertical(value);
-                const start = `${horizontal(at(x, j))},${y}`;
-                const next = x[j + 1] ?? end;
-
-                return step && next !== undefined
-                  ? [start, `${horizontal(next)},${y}`]
-                  : [start];
-              });
-
-              return (
-                <polyline
-                  key={label}
-                  {...stroke(i)}
-                  points={points.join(" ")}
-                  data-plot=""
-                />
-              );
-            })}
+            {band && (
+              <polygon
+                data-band="plot"
+                fill={themes.light.band}
+                points={[
+                  ...points(band.upper, band.step),
+                  ...points(band.lower, band.step).toReversed(),
+                ].join(" ")}
+              />
+            )}
+            {series.map(({ values: data, step, label }, i) => (
+              <polyline
+                key={label}
+                {...stroke(i, colors)}
+                points={points(data, step).join(" ")}
+                data-plot=""
+              />
+            ))}
           </g>
         </svg>
       </div>

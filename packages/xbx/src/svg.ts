@@ -8,6 +8,8 @@ export const themes = {
     ink: "#192637",
     accent: "#246795",
     series: ["#246795", "#b44b12", "#08765b", "#77459e"],
+    band: "#8796a5",
+    bandSeries: ["#00385f", "#752700", "#004537", "#4a2267"],
     rule: "#dfe5eb",
   },
   dark: {
@@ -15,6 +17,8 @@ export const themes = {
     ink: "#edf3f7",
     accent: "#72bced",
     series: ["#72bced", "#ffab70", "#60dcb4", "#ce9bfa"],
+    band: "#596e84",
+    bandSeries: ["#a6dcff", "#ffcc99", "#9ff5cb", "#e3c3ff"],
     rule: "#384657",
   },
 };
@@ -208,10 +212,17 @@ const standalone = (
       bar.setAttribute("fill", theme.accent);
     }
 
+    const bands = svg.querySelectorAll("[data-band]");
+    const colors = bands.length ? theme.bandSeries : theme.series;
+
+    for (const mark of bands) {
+      mark.setAttribute("fill", theme.band);
+    }
+
     for (const mark of svg.querySelectorAll<SVGElement>(
       "polyline[data-series]"
     )) {
-      const color = theme.series[Number(mark.dataset["series"])];
+      const color = colors[Number(mark.dataset["series"])];
 
       if (color !== undefined) {
         mark.setAttribute("stroke", color);

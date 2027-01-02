@@ -297,7 +297,29 @@ const mixedDateNumber = JSON.stringify([
   { Start: "2027-04-01", End: 2, "Level (V)": 20 },
 ]);
 
+const forecast = `[{"Day":1,"End":2,"Forecast (V)":3,"Low (V)":-40.0000000000000002,"High (V)":50},
+{"Day":2,"End":4,"Forecast (V)":4,"Low (V)":4,"High (V)":4}]`;
+
+const band = {
+  lower: "Low (V)",
+  upper: "High (V)",
+  label: "90% prediction interval",
+};
+
+const prediction = {
+  x: "Day",
+  yLabel: "Voltage",
+  line: ["Forecast (V)"],
+  band,
+};
+
 const invalidLines = [
+  [forecast.replace('"Low (V)":4', '"Low (V)":4.0000000000000001'), prediction],
+  [forecast.replace('"High (V)":50', '"High (V)":1e400'), prediction],
+  [forecast.replace('"Low (V)":4', '"Low (V)":null'), prediction],
+  [forecast, { ...prediction, band: { ...band, lower: "End" } }],
+  [forecast, { ...prediction, band: { ...band, label: "Forecast" } }],
+  [forecast, { ...prediction, band: { ...band, lower: band.upper } }],
   [readings, { x: mixed.x }],
   [readings, { ...mixed, yLabel: "  \u200B" }],
   [readings, { ...mixed, step: mixed.line }],
@@ -345,6 +367,11 @@ const runCommands = async () => {
       { type: "StepLine", props: mixed }
     ),
     xy: inspect(readings),
+    forecast: await render(forecast, { type: "StepLine", props: prediction }),
+    heldForecast: await render(forecast, {
+      type: "StepLine",
+      props: { x: "Day", xEnd: "End", step: prediction.line, band },
+    }),
     labelled: await render(readings, {
       type: "StepLine",
       props: { ...mixed, yLabel: "Voltage" },
@@ -504,7 +531,7 @@ test("inspection exposes field choices, not query text or rows; changing whitesp
   expect(fails(runs.paged)).toContain("Partial");
 });
 
-test("a proposal selects fields only, never expressions, data or layout", () => {
+test("a proposal selects fields and labels, never expressions, data or layout", () => {
   expect(runs.mixed.stderr).toContain("unit");
   expect(runs.duplicate.stderr).toContain("category");
 
@@ -705,6 +732,25 @@ test("StepLine moves the shared unit to the named y axis, not out of the table",
     expect(xml).toContain(">Limit</text>");
   }
 });
+
+test.each(["forecast", "heldForecast"] as const)(
+  "StepLine fits both bounds and keeps exact decimals in the table for %s",
+  async (name) => {
+    const run = runs[name];
+    const html = await delivered(forecast, run);
+    expect(html).toContain(">Low (V)</th>");
+    expect(html).toContain(">High (V)</th>");
+    expect(html).toContain(">-40.0000000000000002</td>");
+
+    for (const xml of await readSvgs(artifact(success(run)).svg)) {
+      expect(xml).toContain('<polygon data-band="plot"');
+      expect(xml).toContain(">90% prediction interval</text>");
+      expect(xml).toContain(">-40</text>");
+      expect(xml).not.toContain("Low (V)");
+      expect(xml).not.toContain("High (V)");
+    }
+  }
+);
 
 test("StepLine keeps wide starting ticks clear of the y axis and stacks long series names", async () => {
   expect(artifact(success(runs.negative)).minimumWidth).toBeLessThanOrEqual(

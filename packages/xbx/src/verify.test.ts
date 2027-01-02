@@ -363,3 +363,58 @@ describe("quantitative lines and steps", () => {
     await expect(capture(changed, expected)).rejects.toThrow(message);
   });
 });
+
+describe("prediction bands", () => {
+  const headers = ["Day", "Forecast", "Lower", "Upper"];
+
+  const rows = [
+    ["1", "11", "9", "15"],
+    ["2", "12", "8", "17"],
+  ];
+
+  const chart = xyPlot(headers, rows, {
+    intervals: false,
+    linearCount: 1,
+    bandLabel: "90% interval",
+  });
+
+  const expected = { headers, rows, numeric: headers.map(() => true), chart };
+  const html = page(expected, renderToStaticMarkup(StepLine({ chart })));
+
+  test.each([
+    [
+      "displaced bounds",
+      'data-band="plot"',
+      'data-band="plot" transform="translate(0 1)"',
+      "band vertices",
+    ],
+    [
+      "a mislabeled swatch",
+      ">90% interval</text>",
+      ">80% interval</text>",
+      "band label",
+    ],
+    [
+      "a translucent band",
+      'data-band="plot"',
+      'data-band="plot" fill-opacity="0.2"',
+      "band contrast",
+    ],
+    [
+      "a stroke lost on the band",
+      'data-series="0"',
+      'data-series="0" style="stroke:#246795"',
+      "series line on band contrast",
+    ],
+    [
+      "a low-contrast stroke only in the dark export",
+      "data-band=",
+      'style="fill:#8796a5" data-band=',
+      "dark.svg series line on band contrast",
+    ],
+  ])("rejects %s", async (_, from, to, message) => {
+    const changed = html.replaceAll(from, to);
+    expect(changed).not.toBe(html);
+    await expect(capture(changed, expected)).rejects.toThrow(message);
+  });
+});

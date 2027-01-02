@@ -8,6 +8,7 @@ import { BarChart } from "@mui/x-charts/BarChart";
 import { ChartsReferenceLine } from "@mui/x-charts/ChartsReferenceLine";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { bandFields } from "./catalog.ts";
 import type { ViewCatalog, ViewElement } from "./catalog.ts";
 import { CHART_WIDTH, MIN_TEXT_PX } from "./legibility.ts";
 import { axisLabel, cellText } from "./result.ts";
@@ -266,12 +267,13 @@ const documentFor = (
         </>
       );
     },
-    StepLine: ({ props: { x, xEnd, yLabel, line = [], step = [] } }) => {
+    StepLine: ({ props: { x, xEnd, yLabel, band, line = [], step = [] } }) => {
       const headers = [
         x,
         ...(xEnd === undefined ? [] : [xEnd]),
         ...line,
         ...step,
+        ...bandFields(band),
       ];
 
       const data = project(result, headers, false);
@@ -279,6 +281,7 @@ const documentFor = (
       const chart = xyPlot(headers, data.rows, {
         intervals: xEnd !== undefined,
         linearCount: line.length,
+        bandLabel: band?.label,
         yLabel,
       });
 
@@ -407,6 +410,11 @@ export const renderView = async (
             "series vertices and interpolation on shared numeric axes",
             "axis ranges, series labels and distinct stroke patterns",
             "line and axis contrast (page, light.svg, dark.svg)",
+            ...(expected.chart.band
+              ? [
+                  "band bounds, legend and contrast against background and series",
+                ]
+              : []),
           ]
         : []),
     ],

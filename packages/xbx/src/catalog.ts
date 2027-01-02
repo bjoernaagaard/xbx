@@ -1,10 +1,20 @@
 import { defineCatalog, StaticEvalError } from "@json-render/core";
 import { schema } from "@json-render/react/schema";
 import { BigDecimal, Option, Predicate, Schema } from "effect";
+import { getUnsafe as at } from "effect/Array";
 import { z } from "zod";
 
-import { cellText, parseIsoDate, visibleLabel } from "./result.ts";
+import { axisLabel, cellText, parseIsoDate, visibleLabel } from "./result.ts";
 import type { QueryResult } from "./result.ts";
+
+const Band = Schema.Struct({
+  lower: Schema.String,
+  upper: Schema.String,
+  label: Schema.String,
+});
+
+export const bandFields = (band: typeof Band.Type | undefined) =>
+  band === undefined ? [] : [band.lower, band.upper];
 
 export const View = Schema.Struct({
   sha256: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u)),
@@ -12,7 +22,7 @@ export const View = Schema.Struct({
     type: Schema.String,
     props: Schema.Record(
       Schema.String,
-      Schema.Union([Schema.String, Schema.Array(Schema.String)])
+      Schema.Union([Schema.String, Schema.Array(Schema.String), Band])
     ),
   }),
 });
@@ -37,8 +47,10 @@ const unitSuffix = /\((?<unit>(?:[^()]|\([^()]*\))+)\)$/u;
 export const axisUnit = (name: string) =>
   unitSuffix.exec(visibleLabel(name))?.groups?.["unit"]?.trim() ?? "";
 
-export const quantityName = (name: string) =>
-  visibleLabel(name).replace(unitSuffix, "").trim();
+export const legendName = (name: string, sharedUnit: string) =>
+  sharedUnit && axisUnit(name) === sharedUnit
+    ? visibleLabel(name).replace(unitSuffix, "").trim()
+    : axisLabel(name);
 
 const label = z
   .string()
@@ -162,18 +174,34 @@ const quantitative = (result: QueryResult, measures: string[]) => {
       "Choose a numeric or ISO YYYY-MM-DD date coordinate with at least two rows in strictly increasing order.",
   });
 
-  const series = z.array(z.enum(measures)).min(1).max(4).optional();
+  const yField = z.enum(measures);
+  const series = z.array(yField).min(1).max(4).optional();
+
+  const band = z
+    .strictObject({ lower: yField, upper: yField, label })
+    .refine(({ lower, upper }) => {
+      const low = result.columns.findIndex(({ name }) => name === lower);
+      const high = result.columns.findIndex(({ name }) => name === upper);
+
+      return result.rows.every((row) =>
+        BigDecimal.isLessThanOrEqualTo(
+          BigDecimal.fromStringUnsafe(cellText(at(row, low))),
+          BigDecimal.fromStringUnsafe(cellText(at(row, high)))
+        )
+      );
+    }, "Band lower must not exceed upper in any row.");
 
   const props = z
     .strictObject({
       x: xField,
       xEnd: xField.optional(),
       yLabel: label.optional(),
+      band: band.optional(),
       line: series,
       step: series,
     })
-    .refine(({ x, xEnd, line = [], step = [] }) => {
-      const names = [x, ...line, ...step];
+    .refine(({ x, xEnd, line = [], step = [], band: bounds }) => {
+      const names = [x, ...line, ...step, ...bandFields(bounds)];
 
       if (xEnd !== undefined) {
         names.push(xEnd);
@@ -187,16 +215,20 @@ const quantitative = (result: QueryResult, measures: string[]) => {
       "Select one to four measures across line and step."
     )
     .refine(
-      ({ line = [], step = [] }) =>
-        new Set([...line, ...step].map(axisUnit)).size <= 1,
+      ({ line = [], step = [], band: bounds }) =>
+        new Set([...line, ...step, ...bandFields(bounds)].map(axisUnit)).size <=
+        1,
       "Use the same unit suffix (unit) for every y measure."
     )
-    .refine(({ yLabel, line = [], step = [] }) => {
-      if (yLabel === undefined) {
-        return true;
+    .refine(({ yLabel, line = [], step = [], band: bounds }) => {
+      const names = [...line, ...step];
+      const unit = yLabel === undefined ? "" : axisUnit(names[0] ?? "");
+
+      if (bounds) {
+        names.push(bounds.label);
       }
 
-      const labels = [...line, ...step].map(quantityName);
+      const labels = names.map((name) => visibleLabel(legendName(name, unit)));
 
       return !labels.includes("") && distinct(labels);
     }, "Use distinct, nonblank legend names before the unit suffix.")
@@ -226,7 +258,7 @@ const quantitative = (result: QueryResult, measures: string[]) => {
   return {
     props,
     description:
-      "Numeric or ISO YYYY-MM-DD date x in strictly increasing row order. Choose one to four distinct y fields in the same unit: line joins points, step holds each value until the next x. For steps only, xEnd binds contiguous interval ends. Include units in field names, e.g. Time (s), Actual (V), Target (V). Set yLabel to a quantity such as Voltage to move the shared unit from the legend to the axis. Confirm units upstream.",
+      "Numeric or ISO YYYY-MM-DD date x in strictly increasing row order. Choose one to four distinct y fields in the same unit: line joins points, step holds each value until the next x. For steps only, xEnd binds contiguous interval ends. Include units in field names, e.g. Time (s), Actual (V), Target (V). Set yLabel to a quantity such as Voltage to move the shared unit from the legend to the axis. Optional band: name lower and upper measures in the same unit (lower <= upper in every row) and one legend label. Bounds are linear with line, stepped with step alone. Confirm units upstream.",
     available,
   };
 };

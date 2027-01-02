@@ -1,6 +1,6 @@
 import { getUnsafe as at } from "effect/Array";
 
-import { axisUnit, quantityName } from "./catalog.ts";
+import { axisUnit, legendName } from "./catalog.ts";
 import { axisLabel, parseIsoDate } from "./result.ts";
 
 const intervalLabel = (start: string, stop: string) => {
@@ -40,10 +40,12 @@ export const xyPlot = (
     intervals,
     linearCount,
     yLabel: quantity,
+    bandLabel,
   }: {
     intervals: boolean;
     linearCount: number;
     yLabel?: string | undefined;
+    bandLabel?: string | undefined;
   }
 ) => {
   const numericColumn = (index: number) =>
@@ -56,13 +58,29 @@ export const xyPlot = (
     xKind === "date" ? (parseIsoDate(raw) ?? Number.NaN) : Number(raw);
 
   const offset = intervals ? 2 : 1;
-  const fields = headers.slice(offset);
+
+  const fields = headers.slice(
+    offset,
+    bandLabel === undefined ? undefined : -2
+  );
+
+  const unit = axisUnit(at(fields, 0));
+  const sharedUnit = quantity === undefined ? "" : unit;
+
+  const band =
+    bandLabel === undefined
+      ? undefined
+      : {
+          label: legendName(bandLabel, sharedUnit),
+          lower: numericColumn(headers.length - 2),
+          upper: numericColumn(headers.length - 1),
+          step: linearCount === 0,
+        };
 
   const xLabel = intervals
     ? intervalLabel(at(headers, 0), at(headers, 1))
     : axisLabel(at(headers, 0));
 
-  const unit = axisUnit(at(fields, 0));
   let yLabel = unit || "Value";
 
   if (quantity !== undefined) {
@@ -74,7 +92,7 @@ export const xyPlot = (
   }
 
   const series = fields.map((field, i) => ({
-    label: quantity === undefined ? axisLabel(field) : quantityName(field),
+    label: legendName(field, sharedUnit),
     step: i >= linearCount,
     values: numericColumn(i + offset),
   }));
@@ -90,6 +108,7 @@ export const xyPlot = (
     x: rows.map((row) => parseX(at(row, 0))),
     end: lastEndRaw === undefined ? undefined : parseX(lastEndRaw),
     series,
+    band,
   };
 };
 
