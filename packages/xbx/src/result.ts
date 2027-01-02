@@ -85,6 +85,30 @@ export const visibleLabel = (text: string) =>
     text.replaceAll(/\p{Default_Ignorable_Code_Point}/gu, "")
   ).normalize();
 
+export const parseIsoDate = (text: string) => {
+  const match = /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})$/u.exec(text);
+
+  if (!match?.groups) {
+    return null;
+  }
+
+  const year = Number(match.groups["year"]);
+  const month = Number(match.groups["month"]);
+  const day = Number(match.groups["day"]);
+  const ms = Date.UTC(year, month - 1, day);
+  const check = new Date(ms);
+
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  return ms;
+};
+
 const maxMagnitude = BigDecimal.fromNumberUnsafe(Number.MAX_SAFE_INTEGER);
 
 const isPlottable = (cell: typeof RawNumber.Type) => {

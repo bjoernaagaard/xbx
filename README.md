@@ -69,10 +69,11 @@ To compare quantities along a numeric axis, use `StepLine`. For example, a senso
 }
 ```
 
-- Supply at least two rows in strictly increasing `x` order. Unequal gaps in `x` produce unequal distances on the chart.
+- Supply at least two rows in strictly increasing `x` order, either numbers or ISO `YYYY-MM-DD` calendar dates. Unequal gaps in `x` produce unequal distances on the chart.
 - Choose one to four distinct measures. `line` joins consecutive points with straight segments. `step` holds each value until the next `x`, then jumps vertically. Both stop at the last `x`. Omit either list if you don't need it.
-- If each row covers an interval, use `step` alone and bind both boundaries, for example `{"x":"Start (s)","xEnd":"End (s)","step":["Low (V)","High (V)"]}`. Each end must be greater than its start and equal the next start. The last step extends to the last end.
+- If each row covers an interval, use `step` alone and bind both boundaries, for example `{"x":"Start (s)","xEnd":"End (s)","step":["Low (V)","High (V)"]}`. Each end must be greater than its start and equal the next start, with the same kind (both numbers or both dates) and unit. The last step extends to the last end.
 - Include units in column names. xbx treats a final `(unit)` as the unit. The two interval columns must agree, as must all measures on the shared y axis. For unitless measures, omit the suffix on all of them. Check the units upstream: xbx compares names, not quantities.
+- The companion report page caps at Chrome's 16,384 px capture height (about 410 rows with a table). For longer series, resample or aggregate upstream.
 
 To look up several values together, use `DataTable`. Here's a second view of the same solar data:
 

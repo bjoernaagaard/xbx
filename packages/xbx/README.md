@@ -32,7 +32,7 @@ The response lists the columns, the views you can draw and the `sha256` fingerpr
 }
 ```
 
-For a numeric x axis, choose `StepLine` instead. For example, use `"props": {"x":"Time (s)","line":["Reading (V)"],"step":["Limit (V)"]}` to compare a reading with a limit that changes in steps. Order rows by increasing time and give all measures the same unit.
+For a numeric or ISO `YYYY-MM-DD` date x axis, choose `StepLine` instead. For example, use `"props": {"x":"Time (s)","line":["Reading (V)"],"step":["Limit (V)"]}` to compare a reading with a limit that changes in steps. Order rows by increasing x and give all measures the same unit.
 
 Then render the same result:
 

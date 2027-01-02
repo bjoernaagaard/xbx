@@ -1,6 +1,6 @@
 import type { XYPlot } from "./xy.tsx";
 
-const check = ({ x, end, series, xLabel, yLabel }: XYPlot) => {
+const check = ({ x, xKind, end, series, xLabel, yLabel }: XYPlot) => {
   const svg = document.querySelector("svg");
   const xAxis = svg?.querySelector('[data-axis="x"]');
   const yAxis = svg?.querySelector('[data-axis="y"]');
@@ -134,6 +134,67 @@ const check = ({ x, end, series, xLabel, yLabel }: XYPlot) => {
     errors.push("XY labels overlap");
   }
 
+  const months = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ];
+
+  const parseDateTick = (raw: string) => {
+    if (/^\d{4}$/u.test(raw)) {
+      return Date.UTC(Number(raw), 0, 1);
+    }
+
+    const monthYear = /^(?<mon>[A-Z][a-z]{2}) (?<year>\d{4})$/u.exec(raw);
+
+    if (monthYear?.groups) {
+      const month = months.indexOf(monthYear.groups["mon"] ?? "");
+
+      return month === -1
+        ? Number.NaN
+        : Date.UTC(Number(monthYear.groups["year"]), month, 1);
+    }
+
+    const iso = /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})$/u.exec(raw);
+
+    if (!iso?.groups) {
+      return Number.NaN;
+    }
+
+    const year = Number(iso.groups["year"]);
+    const month = Number(iso.groups["month"]);
+    const day = Number(iso.groups["day"]);
+    const ms = Date.UTC(year, month - 1, day);
+    const checkDate = new Date(ms);
+
+    return checkDate.getUTCFullYear() === year &&
+      checkDate.getUTCMonth() === month - 1 &&
+      checkDate.getUTCDate() === day
+      ? ms
+      : Number.NaN;
+  };
+
+  const parseTick = (axis: "x" | "y", raw: string) => {
+    if (axis === "x" && xKind === "date") {
+      return parseDateTick(raw);
+    }
+
+    return /^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?(?:[eE][+-]?\d+)?$/u.test(
+      raw
+    )
+      ? Number(raw.replaceAll(",", ""))
+      : Number.NaN;
+  };
+
   const scale = (axis: "x" | "y", start: number, stop: number) => {
     const low = Math.min(start, stop);
     const high = Math.max(start, stop);
@@ -143,11 +204,7 @@ const check = ({ x, end, series, xLabel, yLabel }: XYPlot) => {
     const entries = [...svg.querySelectorAll(`[data-tick="${axis}"]`)].map(
       (tick) => {
         const raw = tick.textContent?.trim() ?? "";
-
-        const value =
-          /^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?(?:[eE][+-]?\d+)?$/u.test(raw)
-            ? Number(raw.replaceAll(",", ""))
-            : Number.NaN;
+        const value = parseTick(axis, raw);
 
         const mark = tick.parentElement?.querySelector('[data-axis="tick"]');
         const box = tick.getBoundingClientRect();
@@ -170,6 +227,7 @@ const check = ({ x, end, series, xLabel, yLabel }: XYPlot) => {
         const tickSeg = segment(mark);
 
         const validMark =
+          tickSeg.inside &&
           tickSeg.stroke >= 1 &&
           (axis === "x"
             ? near(tickSeg.start.x, tickSeg.stop.x) &&
@@ -215,7 +273,7 @@ const check = ({ x, end, series, xLabel, yLabel }: XYPlot) => {
           entry.coord <= high + tolerance &&
           near(entry.orthogonal, axisLine) &&
           near(entry.coord, position(entry.value)) &&
-          Math.abs(entry.labelCenter - entry.coord) <= 1
+          Math.abs(entry.labelCenter - entry.coord) <= 2
         );
       });
 

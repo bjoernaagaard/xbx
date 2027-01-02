@@ -1,9 +1,9 @@
 import { defineCatalog, StaticEvalError } from "@json-render/core";
 import { schema } from "@json-render/react/schema";
-import { BigDecimal, Option, Schema } from "effect";
+import { BigDecimal, Option, Predicate, Schema } from "effect";
 import { z } from "zod";
 
-import { cellText, visibleLabel } from "./result.ts";
+import { cellText, parseIsoDate, visibleLabel } from "./result.ts";
 import type { QueryResult } from "./result.ts";
 
 export const View = Schema.Struct({
@@ -37,41 +37,122 @@ export const axisUnit = (name: string) =>
     .exec(visibleLabel(name))
     ?.groups?.["unit"]?.trim() ?? "";
 
+type CoordinateColumn =
+  | {
+      readonly kind: "number";
+      readonly values: readonly {
+        readonly exact: BigDecimal.BigDecimal;
+        readonly numeric: number;
+      }[];
+    }
+  | {
+      readonly kind: "date";
+      readonly values: readonly number[];
+    };
+
+const parseNumericCoordinate = (rows: QueryResult["rows"], index: number) => {
+  const parsed: { exact: BigDecimal.BigDecimal; numeric: number }[] = [];
+
+  for (const row of rows) {
+    const raw = cellText(row[index] ?? null);
+    const exact = BigDecimal.fromString(raw);
+    const numeric = Number(raw);
+    const previous = parsed.at(-1);
+
+    if (
+      Option.isNone(exact) ||
+      !Number.isFinite(numeric) ||
+      (previous !== undefined &&
+        (!BigDecimal.isGreaterThan(exact.value, previous.exact) ||
+          !(numeric > previous.numeric)))
+    ) {
+      return null;
+    }
+
+    parsed.push({ exact: exact.value, numeric });
+  }
+
+  return { kind: "number" as const, values: parsed } satisfies CoordinateColumn;
+};
+
+const parseDateCoordinate = (rows: QueryResult["rows"], index: number) => {
+  const parsed: number[] = [];
+
+  for (const row of rows) {
+    const cell = row[index];
+    const ms = Predicate.isString(cell) ? parseIsoDate(cell) : null;
+    const previous = parsed.at(-1);
+
+    if (ms === null || (previous !== undefined && !(ms > previous))) {
+      return null;
+    }
+
+    parsed.push(ms);
+  }
+
+  return { kind: "date" as const, values: parsed } satisfies CoordinateColumn;
+};
+
+const contiguousIntervals = (
+  starts: CoordinateColumn,
+  ends: CoordinateColumn
+) => {
+  if (starts.kind !== ends.kind) {
+    return false;
+  }
+
+  if (starts.kind === "date" && ends.kind === "date") {
+    return ends.values.every((end, i) => {
+      const start = starts.values[i];
+      const next = starts.values[i + 1];
+
+      return (
+        start !== undefined &&
+        end > start &&
+        (next === undefined || end === next)
+      );
+    });
+  }
+
+  if (starts.kind === "number" && ends.kind === "number") {
+    return ends.values.every((end, i) => {
+      const start = starts.values[i];
+      const next = starts.values[i + 1];
+
+      return (
+        start !== undefined &&
+        BigDecimal.isGreaterThan(end.exact, start.exact) &&
+        end.numeric > start.numeric &&
+        (next === undefined || BigDecimal.equals(end.exact, next.exact))
+      );
+    });
+  }
+
+  return false;
+};
+
 const quantitative = (result: QueryResult, measures: string[]) => {
-  const coordinates = new Map(
-    result.columns.flatMap(({ name, measure }, index) => {
-      if (!measure || result.rows.length < 2 || result.coverage === "partial") {
-        return [];
+  const coordinates = new Map<string, CoordinateColumn>();
+
+  if (result.rows.length >= 2 && result.coverage !== "partial") {
+    for (const [index, { name, measure, kinds }] of result.columns.entries()) {
+      let column: CoordinateColumn | null = null;
+
+      if (measure) {
+        column = parseNumericCoordinate(result.rows, index);
+      } else if (kinds.length === 1 && kinds[0] === "string") {
+        column = parseDateCoordinate(result.rows, index);
       }
 
-      const parsed: { exact: BigDecimal.BigDecimal; numeric: number }[] = [];
-
-      for (const row of result.rows) {
-        const raw = cellText(row[index] ?? null);
-        const exact = BigDecimal.fromString(raw);
-        const numeric = Number(raw);
-        const previous = parsed.at(-1);
-
-        if (
-          Option.isNone(exact) ||
-          !Number.isFinite(numeric) ||
-          (previous !== undefined &&
-            (!BigDecimal.isGreaterThan(exact.value, previous.exact) ||
-              !(numeric > previous.numeric)))
-        ) {
-          return [];
-        }
-
-        parsed.push({ exact: exact.value, numeric });
+      if (column !== null) {
+        coordinates.set(name, column);
       }
-
-      return [[name, parsed] as const];
-    })
-  );
+    }
+  }
 
   const xField = z.enum([...coordinates.keys()], {
     error:
-      "Choose a numeric coordinate with at least two rows in strictly increasing order.",
+      "Choose a numeric or ISO YYYY-MM-DD date coordinate with at least two rows in strictly increasing order.",
   });
 
   const series = z.array(z.enum(measures)).min(1).max(4).optional();
@@ -108,30 +189,28 @@ const quantitative = (result: QueryResult, measures: string[]) => {
       }
 
       const starts = coordinates.get(x);
+      const ends = coordinates.get(xEnd);
 
       return (
         line === undefined &&
         axisUnit(x) === axisUnit(xEnd) &&
-        coordinates.get(xEnd)?.every((end, i) => {
-          const start = starts?.[i];
-          const next = starts?.[i + 1];
-
-          return (
-            start !== undefined &&
-            BigDecimal.isGreaterThan(end.exact, start.exact) &&
-            end.numeric > start.numeric &&
-            (next === undefined || BigDecimal.equals(end.exact, next.exact))
-          );
-        }) === true
+        starts !== undefined &&
+        ends !== undefined &&
+        contiguousIntervals(starts, ends)
       );
     }, "For xEnd, use steps only and contiguous, positive-width intervals in the same unit.");
+
+  const available = [...coordinates.keys()].some((coordinate) =>
+    measures.some(
+      (measure) => visibleLabel(measure) !== visibleLabel(coordinate)
+    )
+  );
 
   return {
     props,
     description:
-      "Numeric x in strictly increasing row order. Choose one to four distinct y fields in the same unit: line joins points, step holds each value until the next x. For steps only, xEnd binds contiguous interval ends. Include units in field names, e.g. Time (s), Actual (V), Target (V). Confirm units upstream.",
-    available:
-      coordinates.size > 0 && new Set(measures.map(visibleLabel)).size > 1,
+      "Numeric or ISO YYYY-MM-DD date x in strictly increasing row order. Choose one to four distinct y fields in the same unit: line joins points, step holds each value until the next x. For steps only, xEnd binds contiguous interval ends. Include units in field names, e.g. Time (s), Actual (V), Target (V). Confirm units upstream.",
+    available,
   };
 };
 

@@ -186,6 +186,48 @@ const years = JSON.stringify(
   }))
 );
 
+const calendarSeries = JSON.stringify([
+  {
+    "Delivery date": "2027-01-01",
+    "Period end": "2027-04-01",
+    "Forward (EUR/MWh)": 96,
+    "Quote (EUR/MWh)": 95,
+  },
+  {
+    "Delivery date": "2027-04-01",
+    "Period end": "2027-07-01",
+    "Forward (EUR/MWh)": 58,
+    "Quote (EUR/MWh)": 60,
+  },
+  {
+    "Delivery date": "2027-07-01",
+    "Period end": "2027-10-01",
+    "Forward (EUR/MWh)": 66,
+    "Quote (EUR/MWh)": 68,
+  },
+  {
+    "Delivery date": "2027-10-01",
+    "Period end": "2028-01-01",
+    "Forward (EUR/MWh)": 90,
+    "Quote (EUR/MWh)": 88,
+  },
+]);
+
+const invalidDate = calendarSeries.replace(
+  '"Delivery date":"2027-04-01"',
+  '"Delivery date":"2027-02-30"'
+);
+
+const namedIntervals = JSON.stringify([
+  { "Volume from (MW)": 0, "Volume to (MW)": 5, "Offer (EUR/MWh)": 69 },
+  { "Volume from (MW)": 5, "Volume to (MW)": 10, "Offer (EUR/MWh)": 83 },
+]);
+
+const xyZero = JSON.stringify([
+  { "Time (s)": 0, "Level (V)": 0 },
+  { "Time (s)": 4, "Level (V)": 0 },
+]);
+
 const nestedUnits = JSON.stringify([
   {
     "Start (kJ/(kg K))": 0,
@@ -261,6 +303,15 @@ const invalidLines = [
   [readings.replace('"Limit (V)":80', '"Limit (V)":null'), mixed],
   [subUlpGap, { x: "Start (s)", xEnd: "End (s)", step: ["Level (V)"] }],
   [decimalGap, { x: "Start (s)", xEnd: "End (s)", step: ["Level (V)"] }],
+  [invalidDate, { x: "Delivery date", line: ["Forward (EUR/MWh)"] }],
+  [
+    calendarSeries,
+    {
+      x: "Delivery date",
+      xEnd: "Forward (EUR/MWh)",
+      step: ["Quote (EUR/MWh)"],
+    },
+  ],
   [
     nestedUnits,
     {
@@ -297,6 +348,34 @@ const runCommands = async () => {
     xy: inspect(readings),
     lines: await render(readings, { type: "StepLine", props: mixed }),
     intervals: await render(readings, { type: "StepLine", props: intervals }),
+    calendarLine: await render(calendarSeries, {
+      type: "StepLine",
+      props: {
+        x: "Delivery date",
+        line: ["Forward (EUR/MWh)"],
+        step: ["Quote (EUR/MWh)"],
+      },
+    }),
+    calendarIntervals: await render(calendarSeries, {
+      type: "StepLine",
+      props: {
+        x: "Delivery date",
+        xEnd: "Period end",
+        step: ["Quote (EUR/MWh)"],
+      },
+    }),
+    namedIntervals: await render(namedIntervals, {
+      type: "StepLine",
+      props: {
+        x: "Volume from (MW)",
+        xEnd: "Volume to (MW)",
+        step: ["Offer (EUR/MWh)"],
+      },
+    }),
+    xyZero: await render(xyZero, {
+      type: "StepLine",
+      props: { x: "Time (s)", line: ["Level (V)"] },
+    }),
     nestedUnit: await render(nestedUnits, {
       type: "StepLine",
       props: { x: "Start (kJ/(kg K))", line: ["Transfer (W/(m2 K))"] },
@@ -650,5 +729,38 @@ test("StepLine fits large, negative, fractional, tiny and timestamp ranges in a 
 
   for (const xml of await readSvgs(artifact(success(runs.nestedUnit)).svg)) {
     expect(xml).toContain(">W/(m2 K)</text>");
+  }
+});
+
+test("StepLine supports ISO date axes, clean interval titles and all-zero series", async () => {
+  for (const run of [
+    runs.calendarLine,
+    runs.calendarIntervals,
+    runs.namedIntervals,
+    runs.xyZero,
+  ]) {
+    expect(artifact(success(run)).minimumWidth).toBeLessThanOrEqual(600);
+  }
+
+  for (const xml of await readSvgs(artifact(success(runs.calendarLine)).svg)) {
+    expect(xml).toContain(">Jan 2027</text>");
+    expect(xml).toContain(">Oct 2027</text>");
+  }
+
+  for (const xml of await readSvgs(
+    artifact(success(runs.calendarIntervals)).svg
+  )) {
+    expect(xml).toContain(">Jan 2028</text>");
+  }
+
+  for (const xml of await readSvgs(
+    artifact(success(runs.namedIntervals)).svg
+  )) {
+    expect(xml).toContain(">Volume (MW)</text>");
+  }
+
+  for (const xml of await readSvgs(artifact(success(runs.xyZero)).svg)) {
+    expect(xml).toContain(">-1</text>");
+    expect(xml).toContain(">1</text>");
   }
 });
