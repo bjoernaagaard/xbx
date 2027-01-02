@@ -3,6 +3,7 @@ import { schema } from "@json-render/react/schema";
 import { Schema } from "effect";
 import { z } from "zod";
 
+import { cellText, visibleLabel } from "./result.ts";
 import type { QueryResult } from "./result.ts";
 
 export const View = Schema.Struct({
@@ -30,6 +31,88 @@ export const viewError = (error: Error) => {
 };
 
 const distinct = (names: string[]) => new Set(names).size === names.length;
+
+export const axisUnit = (name: string) =>
+  /\((?<unit>[^()]+)\)$/u.exec(visibleLabel(name))?.groups?.["unit"]?.trim() ??
+  "";
+
+const quantitative = (result: QueryResult, measures: string[]) => {
+  const coordinates = new Map(
+    result.columns.flatMap(({ name, measure }, index) => {
+      if (!measure || result.rows.length < 2 || result.coverage === "partial") {
+        return [];
+      }
+
+      const values = result.rows.map((row) =>
+        Number(cellText(row[index] ?? null))
+      );
+
+      return values.every((value, i) => value > (values[i - 1] ?? -Infinity))
+        ? [[name, values] as const]
+        : [];
+    })
+  );
+
+  const xField = z.enum([...coordinates.keys()], {
+    error:
+      "Choose a numeric coordinate with at least two rows in strictly increasing order.",
+  });
+
+  const series = z.array(z.enum(measures)).min(1).max(4).optional();
+
+  const props = z
+    .strictObject({
+      x: xField,
+      xEnd: xField.optional(),
+      line: series,
+      step: series,
+    })
+    .refine(({ x, xEnd, line = [], step = [] }) => {
+      const names = [x, ...line, ...step];
+
+      if (xEnd !== undefined) {
+        names.push(xEnd);
+      }
+
+      return distinct(names.map(visibleLabel));
+    }, "Select distinct fields with distinguishable labels.")
+    .refine(
+      ({ line = [], step = [] }) =>
+        line.length + step.length >= 1 && line.length + step.length <= 4,
+      "Select one to four measures across line and step."
+    )
+    .refine(
+      ({ line = [], step = [] }) =>
+        new Set([...line, ...step].map(axisUnit)).size <= 1,
+      "Use the same unit suffix (unit) for every y measure."
+    )
+    .refine(({ x, xEnd, line }) => {
+      if (xEnd === undefined) {
+        return true;
+      }
+
+      const starts = coordinates.get(x);
+
+      return (
+        line === undefined &&
+        axisUnit(x) === axisUnit(xEnd) &&
+        coordinates
+          .get(xEnd)
+          ?.every(
+            (end, i) =>
+              end > (starts?.[i] ?? Infinity) &&
+              end === (starts?.[i + 1] ?? end)
+          )
+      );
+    }, "For xEnd, use steps only and contiguous, positive-width intervals in the same unit.");
+
+  return {
+    props,
+    description:
+      "Numeric x in strictly increasing row order. Choose one to four distinct y fields in the same unit: line joins points, step holds each value until the next x. For steps only, xEnd binds contiguous interval ends. Include units in field names, e.g. Time (s), Actual (V), Target (V). Confirm units upstream.",
+    available: coordinates.size > 0 && measures.length > 1,
+  };
+};
 
 export const bindCatalog = (result: QueryResult) => {
   const available =
@@ -86,6 +169,7 @@ export const bindCatalog = (result: QueryResult) => {
           measures.some((measure) => measure !== category)
         ),
       },
+      StepLine: quantitative(result, measures),
       DataTable: {
         props: table,
         description: "Select distinct columns in display order.",

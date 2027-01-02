@@ -97,6 +97,11 @@ const artifact = Schema.decodeSync(
   )
 );
 
+const readSvgs = async (svg: ReturnType<typeof artifact>["svg"]) =>
+  await Promise.all(
+    Object.values(svg).map(async (file) => await Bun.file(file).text())
+  );
+
 const delivered = async (
   input: string,
   run: Awaited<ReturnType<typeof render>>
@@ -157,6 +162,29 @@ const shortBar = signed
 
 const records = `[{"id":"001","n":459960530011025223,"label":"<script>break()</script>","private":"secret"},{"id":"002","n":3733.08823529411756,"label":null,"private":"secret"}]`;
 
+const readings = `[{"Time (s)":0,"End (s)":1,"Reading (V)":81.0000000000000002,"Limit (V)":80,"Note":"a"},
+{"Time (s)":1,"End (s)":4,"Reading (V)":79,"Limit (V)":80,"Note":"b"},
+{"Time (s)":4,"End (s)":6,"Reading (V)":83,"Limit (V)":84,"Note":"c"}]`;
+
+const mixed = { x: "Time (s)", line: ["Reading (V)"], step: ["Limit (V)"] };
+
+const intervals = {
+  x: mixed.x,
+  xEnd: "End (s)",
+  step: ["Reading (V)", "Limit (V)"],
+};
+
+const invalidLines = [
+  [readings, { x: mixed.x }],
+  [readings, { ...mixed, step: mixed.line }],
+  [readings, { ...mixed, step: ["End (s)"] }],
+  [readings, { ...mixed, x: "Note" }],
+  [readings.replace('"Time (s)":1', '"Time (s)":0'), mixed],
+  [readings.replace('"End (s)":1', '"End (s)":2'), intervals],
+  [readings.replace('"End (s)":4', '"End (s)":3'), intervals],
+  [readings.replace('"Limit (V)":80', '"Limit (V)":null'), mixed],
+] as const;
+
 const runCommands = async () => {
   const inspection = inspect(signed);
   const { sha256 } = report(inspection.stdout);
@@ -165,6 +193,15 @@ const runCommands = async () => {
   await Bun.write(existing, "keep");
 
   return {
+    xy: inspect(readings),
+    lines: await render(readings, { type: "StepLine", props: mixed }),
+    intervals: await render(readings, { type: "StepLine", props: intervals }),
+    invalidLines: await Promise.all(
+      invalidLines.map(
+        async ([input, props]) =>
+          await render(input, { type: "StepLine", props })
+      )
+    ),
     help: invoke(["-h"]),
     renderHelp: invoke(["render", "--help"]),
     version: invoke(["--version"]),
@@ -370,11 +407,7 @@ test("long labels, unbroken captions, crowded ticks and short bars stay readable
 test("a caption without spaces wraps in both SVGs without losing text", async () => {
   const { svg } = artifact(success(runs.unbrokenCaption));
 
-  const images = await Promise.all(
-    Object.values(svg).map(async (file) => await Bun.file(file).text())
-  );
-
-  for (const xml of images) {
+  for (const xml of await readSvgs(svg)) {
     const lines = Array.from(
       xml.matchAll(/<text [^>]*font-weight="650"[^>]*>(?<line>[^<]*)/gu),
       (match) => match.groups?.["line"]
@@ -416,11 +449,7 @@ test("tables preserve identifiers, raw numbers, nulls and text without exposing 
   expect(html).not.toContain("<svg");
   const { svg } = artifact(success(runs.table));
 
-  const images = await Promise.all(
-    Object.values(svg).map(async (file) => await Bun.file(file).text())
-  );
-
-  for (const xml of images) {
+  for (const xml of await readSvgs(svg)) {
     expect(xml).toContain("459960530011025223");
     expect(xml).toContain("&lt;script&gt;");
     expect(xml).toContain(">NULL</text>");
@@ -435,3 +464,39 @@ test("clipped labels and invisible nonzero bars cannot produce certified output"
     expect(output.files).toEqual([false, false, false, false]);
   }
 });
+
+test("StepLine offers increasing coordinates and rejects gaps, duplicate bindings and mixed units", () => {
+  expect(report(success(runs.xy)).views).toMatchObject({
+    StepLine: {
+      props: { properties: { x: { enum: ["Time (s)", "End (s)"] } } },
+    },
+  });
+
+  for (const run of runs.invalidLines) {
+    expect(fails(run)).toContain("Invalid field selection");
+    expect(run.files).toEqual([false, false, false, false]);
+  }
+});
+
+test.each([
+  ["lines", 4],
+  ["intervals", 6],
+] as const)(
+  "StepLine preserves exact readings and the last x boundary for %s",
+  async (name, end) => {
+    const run = runs[name];
+    const html = await delivered(readings, run);
+    expect(html).toContain("81.0000000000000002");
+    expect(html).not.toContain("Note");
+    const { minimumWidth, svg } = artifact(success(run));
+    expect(minimumWidth).toBeLessThanOrEqual(600);
+
+    for (const xml of await readSvgs(svg)) {
+      expect(xml).toContain(">Reading (V)</text>");
+      expect(xml).toContain(">Limit (V)</text>");
+      expect(xml).toContain(`>${end}</text>`);
+      expect(xml).toContain(">V</text>");
+      expect(xml).not.toMatch(/data-tick="y"[^>]*>0</u);
+    }
+  }
+);

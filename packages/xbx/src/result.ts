@@ -80,7 +80,7 @@ export const cellText = (cell: Cell) => {
 
 export const axisLabel = (text: string) => text.trim().replaceAll(/\s+/gu, " ");
 
-const visibleLabel = (text: string) =>
+export const visibleLabel = (text: string) =>
   axisLabel(
     text.replaceAll(/\p{Default_Ignorable_Code_Point}/gu, "")
   ).normalize();

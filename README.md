@@ -1,6 +1,6 @@
 # xbx
 
-xbx turns a JSON result from a database or API into a bar chart or a table. You or your agent choose the columns. xbx reads the values from the result, checks the figure in Chrome and saves light and dark SVGs, a PNG and an offline HTML page.
+xbx turns a JSON result from a database or API into a bar chart, a line chart or a table. You or your agent choose the columns. xbx reads the values from the result, checks the figure in Chrome and saves light and dark SVGs, a PNG and an offline HTML page.
 
 [Install](#install) · [Try the example](#try-the-example) · [Use your own data](#use-your-own-data) · [Review a React chart](#review-a-react-chart) · [Troubleshooting](#troubleshooting)
 
@@ -56,6 +56,24 @@ To compare one quantity, use `BarComparison`. Copy the [bar chart example](docs/
 - `measure` sets the bar length. Choose a column with a number in every row and a common unit.
 - `unit` names a column with the same unit in every row. For example, use `"unit": "currency"` if the `currency` column contains `EUR` throughout. Omit `unit` when the measure name already includes it, as in `Installed Capacity (MW)`.
 
+To compare quantities along a numeric axis, use `StepLine`. For example, a sensor reading changes continuously, but its limit stays fixed until someone sets a new one. Use this `element` with the fingerprint from `inspect`:
+
+```json
+{
+  "type": "StepLine",
+  "props": {
+    "x": "Time (s)",
+    "line": ["Reading (V)"],
+    "step": ["Limit (V)"]
+  }
+}
+```
+
+- Supply at least two rows in strictly increasing `x` order. Unequal gaps in `x` produce unequal distances on the chart.
+- Choose one to four distinct measures. `line` joins consecutive points with straight segments. `step` holds each value until the next `x`, then jumps vertically. Both stop at the last `x`. Omit either list if you don't need it.
+- If each row covers an interval, use `step` alone and bind both boundaries, for example `{"x":"Start (s)","xEnd":"End (s)","step":["Low (V)","High (V)"]}`. Each end must be greater than its start and equal the next start. The last step extends to the last end.
+- Include units in column names. xbx treats a final `(unit)` as the unit. The two interval columns must agree, as must all measures on the shared y axis. For unitless measures, omit the suffix on all of them. Check the units upstream: xbx compares names, not quantities.
+
 To look up several values together, use `DataTable`. Here's a second view of the same solar data:
 
 ```json
@@ -80,11 +98,11 @@ Pass the view file by name and send the original rows to `render` through `<`.
 bun xbx render out/view.json --outdir out/report < out/result.json
 ```
 
-Open the `png` and `html` paths in the response for the full report. For a standalone figure, use `svg.light` (`light.svg`) or `svg.dark` (`dark.svg`). Both SVGs have an opaque background and need no scripts or external styles. `BarComparison` exports the caption and plot; the exact values remain in the report table. `DataTable` exports the selected columns and rows.
+Open the `png` and `html` paths in the response for the full report. For a standalone figure, use `svg.light` (`light.svg`) or `svg.dark` (`dark.svg`). Both SVGs have an opaque background and need no scripts or external styles. Both charts keep the exact values in the report table. `DataTable` exports the selected columns and rows.
 
-Read `checks` and `unverified` before sharing. xbx checks table text, numeric alignment and page fit. For bars it also checks the caption, labels, zero line, direction and length. On the page and in each SVG, xbx checks [WCAG 2.2 text contrast](https://www.w3.org/TR/WCAG22/#contrast-minimum) against the background (4.5:1, or 3:1 for large text) and [non-text contrast](https://www.w3.org/TR/WCAG22/#non-text-contrast) for bars, axes and the zero line (3:1). Provide alternative text. These checks do not establish full accessibility compliance.
+Read `checks` and `unverified` before sharing. xbx checks table text, numeric alignment and page fit. For bars it also checks the caption, labels, zero line, direction and length. For lines and steps it checks the vertices against the numbered axes, vertical jumps, series names, stroke patterns and label spacing. The y axis shows its range and need not start at zero. On the page and in each SVG, xbx checks [WCAG 2.2 text contrast](https://www.w3.org/TR/WCAG22/#contrast-minimum) against the background (4.5:1, or 3:1 for large text) and [non-text contrast](https://www.w3.org/TR/WCAG22/#non-text-contrast) for bars, series lines, axes and the zero line (3:1). Provide alternative text. These checks do not establish full accessibility compliance.
 
-When a page scales an SVG down to fit a column, its text shrinks too. `minimumWidth` is the narrowest width, in CSS pixels, at which all text in the SVGs is still at least 12 px. xbx measures the labels in Chrome and lays out every bar chart so that it stays readable in a 600 px column. A wide table may need more room: compare its `minimumWidth` with your page, and select fewer columns if it doesn't fit. WCAG sets no minimum text size. The 12 px limit is a choice made in xbx.
+When a page scales an SVG down to fit a column, its text shrinks too. `minimumWidth` is the narrowest width, in CSS pixels, at which all text in the SVGs is still at least 12 px. xbx measures the labels in Chrome and lays out every chart so that it stays readable in a 600 px column. A wide table may need more room: compare its `minimumWidth` with your page, and select fewer columns if it doesn't fit. WCAG sets no minimum text size. The 12 px limit is a choice made in xbx.
 
 For example, in a Sphinx page using `pydata_sphinx_theme`, let the page's theme select the image:
 

@@ -67,8 +67,12 @@ const sample = (query: typeof selectors) => {
     }
   }
 
+  for (const series of root.querySelectorAll("polyline[data-series]")) {
+    inspect(series, "series line", "stroke");
+  }
+
   for (const line of root.querySelectorAll(
-    `${query.categoryLine}, ${query.valueLine}, ${query.zeroLine}, ${query.tick}`
+    `${query.categoryLine}, ${query.valueLine}, ${query.zeroLine}, ${query.tick}, [data-axis]`
   )) {
     inspect(line, "axis or reference line", "stroke");
   }

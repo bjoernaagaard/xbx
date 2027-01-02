@@ -7,19 +7,22 @@ import {
 import { measure, selectors } from "./measure.ts";
 import type { Facts } from "./measure.ts";
 import { exportSvg, openSvg } from "./svg.ts";
+import { xyProblems } from "./verify-xy.ts";
+import type { XYPlot } from "./xy.tsx";
+
+export interface BarPlot {
+  kind: "bar";
+  labels: readonly string[];
+  values: readonly number[];
+  caption: string;
+}
 
 export interface ExpectedView {
   headers: readonly string[];
   rows: readonly (readonly string[])[];
   numeric: readonly boolean[];
-  chart?: {
-    labels: readonly string[];
-    values: readonly number[];
-    caption: string;
-  };
+  chart?: BarPlot | XYPlot;
 }
-
-type Chart = NonNullable<ExpectedView["chart"]>;
 
 const WIDTH = 1100;
 
@@ -105,7 +108,7 @@ const tableProblems = (
       `table row ${wrongRow + 1} differs from the source`
     ),
     ...when(
-      chart !== undefined && body.some((row) => row[0]?.scope !== "row"),
+      chart?.kind === "bar" && body.some((row) => row[0]?.scope !== "row"),
       "a row header lacks scope=row"
     ),
     ...listed(
@@ -151,7 +154,7 @@ const labelProblems = (
 
 const barProblems = (
   { bars, categoryLabels }: Facts,
-  { labels, values }: Chart,
+  { labels, values }: BarPlot,
   axis: Mark,
   zeroLine: Mark
 ) => {
@@ -223,7 +226,7 @@ const barProblems = (
   ];
 };
 
-const chartProblems = (facts: Facts, chart: Chart) => {
+const chartProblems = (facts: Facts, chart: BarPlot) => {
   const { captions, svgs, bars, categoryLabels, valueLabels } = facts;
   const [caption] = captions;
   const [svg] = svgs;
@@ -294,9 +297,13 @@ const problemsIn = (facts: Facts, expected: ExpectedView) => [
     "the page height changed while it was measured"
   ),
   ...tableProblems(facts, expected),
-  ...(expected.chart === undefined
-    ? when(facts.figures > 0, "found a chart where only a table was expected")
-    : chartProblems(facts, expected.chart)),
+  ...when(
+    expected.chart === undefined && facts.figures > 0,
+    "found a chart where only a table was expected"
+  ),
+  ...(expected.chart?.kind === "bar"
+    ? chartProblems(facts, expected.chart)
+    : []),
 ];
 
 const load = async (view: Bun.WebView, html: string) => {
@@ -335,7 +342,7 @@ const checkSvg = async (
   view: Bun.WebView,
   name: string,
   xml: string,
-  chart: boolean
+  chart: ExpectedView["chart"]
 ) => {
   await openSvg(view, xml);
 
@@ -346,8 +353,9 @@ const checkSvg = async (
     minimumWidth,
     problems: [
       ...problems,
+      ...(chart?.kind === "xy" ? await xyProblems(view, chart) : []),
       ...when(
-        chart && minimumWidth > COLUMN_WIDTH,
+        chart !== undefined && minimumWidth > COLUMN_WIDTH,
         `${name} text falls below ${MIN_TEXT_PX}px in a ${COLUMN_WIDTH}px column (needs ${minimumWidth}px)`
       ),
     ],
@@ -381,6 +389,9 @@ const shoot = async (
     ...when(loaded.resources > 0, "the document loads external resources"),
     ...when(loaded.pageError, "the page raised an exception"),
     ...problemsIn(facts, expected),
+    ...(expected.chart?.kind === "xy"
+      ? await xyProblems(view, expected.chart)
+      : []),
     ...(await contrastProblems(view, "page")),
   ];
 
@@ -400,8 +411,8 @@ const shoot = async (
     );
   }
 
-  const chart = expected.chart !== undefined;
-  const svg = await exportSvg(view, chart);
+  const { chart } = expected;
+  const svg = await exportSvg(view, chart !== undefined);
   const light = await checkSvg(view, "light.svg", svg.light, chart);
   const dark = await checkSvg(view, "dark.svg", svg.dark, chart);
   const issues = [...light.problems, ...dark.problems];

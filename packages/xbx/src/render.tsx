@@ -9,14 +9,14 @@ import { ChartsReferenceLine } from "@mui/x-charts/ChartsReferenceLine";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { ViewCatalog, ViewElement } from "./catalog.ts";
-import { MIN_TEXT_PX } from "./legibility.ts";
+import { CHART_WIDTH, MIN_TEXT_PX } from "./legibility.ts";
 import { axisLabel, cellText } from "./result.ts";
 import type { QueryResult } from "./result.ts";
 import { themes } from "./svg.ts";
 import { capture, measureLabels } from "./verify.ts";
-import type { ExpectedView, LabelWidths } from "./verify.ts";
+import type { BarPlot, ExpectedView, LabelWidths } from "./verify.ts";
+import { StepLine, xyPlot } from "./xy.tsx";
 
-const CHART_WIDTH = 660;
 const LABEL_PX = 14;
 const LABEL_GAP = 10;
 const MIN_PLOT_WIDTH = 150;
@@ -89,7 +89,7 @@ const Comparison = ({
   chart,
   layout: { categoryWidth, endMargin, tickNumber, valueFormatter },
 }: {
-  chart: NonNullable<ExpectedView["chart"]>;
+  chart: BarPlot;
   layout: ReturnType<typeof chartLayout>;
 }) => (
   <figure>
@@ -246,6 +246,7 @@ const documentFor = (
       const data = project(result, headers, true);
 
       const chart = {
+        kind: "bar" as const,
         caption: `${measure}${unit === undefined ? "" : ` (${data.rows[0]?.[2]})`} by ${category}`,
         // Gap: SSR cannot measure multiline SVG text. https://mui.com/x/react-charts/quickstart/#server-side-rendering
         labels: data.rows.map(([label]) => axisLabel(String(label))),
@@ -261,6 +262,25 @@ const documentFor = (
             layout={chartLayout(chart.values, labelWidths)}
           />
           <Table data={data} comparison />
+        </>
+      );
+    },
+    StepLine: ({ props: { x, xEnd, line = [], step = [] } }) => {
+      const headers = [
+        x,
+        ...(xEnd === undefined ? [] : [xEnd]),
+        ...line,
+        ...step,
+      ];
+
+      const data = project(result, headers, false);
+      const chart = xyPlot(headers, data.rows, xEnd !== undefined, line.length);
+      expected = { ...data, chart };
+
+      return (
+        <>
+          <StepLine chart={chart} />
+          <Table data={data} comparison={false} />
         </>
       );
     },
@@ -312,9 +332,9 @@ export const renderView = async (
   });
 
   const { html, expected } =
-    draft.expected.chart === undefined
-      ? draft
-      : documentFor(result, catalog, element, await measureLabels(draft.html));
+    draft.expected.chart?.kind === "bar"
+      ? documentFor(result, catalog, element, await measureLabels(draft.html))
+      : draft;
 
   const proof = await capture(html, expected);
 
@@ -366,20 +386,26 @@ export const renderView = async (
       "page fit",
       "WCAG 2.2 text contrast (page, light.svg, dark.svg)",
       `SVG text at least ${MIN_TEXT_PX}px when shown at least ${proof.minimumWidth}px wide`,
-      ...(expected.chart === undefined
-        ? []
-        : [
-            "chart caption and labels",
-            "bar geometry",
-            "bar and axis contrast",
-          ]),
+      ...(expected.chart?.kind === "bar"
+        ? ["chart caption and labels", "bar geometry", "bar and axis contrast"]
+        : []),
+      ...(expected.chart?.kind === "xy"
+        ? [
+            "series vertices and interpolation on shared numeric axes",
+            "axis ranges, series labels and distinct stroke patterns",
+            "line and axis contrast (page, light.svg, dark.svg)",
+          ]
+        : []),
     ],
     unverified: [
       "upstream completeness and field semantics",
-      ...(expected.chart !== undefined && expected.headers.length === 2
+      ...(expected.chart?.kind === "bar" && expected.headers.length === 2
         ? [
             "No unit field bound. Confirm that the measure uses comparable units.",
           ]
+        : []),
+      ...(expected.chart?.kind === "xy"
+        ? ["Confirm axis units and comparability of all y measures upstream."]
         : []),
       "overall accessibility compliance",
       `readability of SVGs shown narrower than ${proof.minimumWidth}px`,
