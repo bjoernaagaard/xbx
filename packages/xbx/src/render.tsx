@@ -338,9 +338,9 @@ export const renderView = async (
   const { chart } = draft.expected;
 
   const { html, expected } =
-    chart?.kind === "bar" || chart?.kind === "xy"
-      ? documentFor(result, catalog, element, await measureLabels(draft.html))
-      : draft;
+    chart === undefined
+      ? draft
+      : documentFor(result, catalog, element, await measureLabels(draft.html));
 
   const proof = await capture(html, expected);
 

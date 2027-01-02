@@ -1,6 +1,6 @@
 import { defineCatalog, StaticEvalError } from "@json-render/core";
 import { schema } from "@json-render/react/schema";
-import { Schema } from "effect";
+import { BigDecimal, Option, Schema } from "effect";
 import { z } from "zod";
 
 import { cellText, visibleLabel } from "./result.ts";
@@ -44,13 +44,28 @@ const quantitative = (result: QueryResult, measures: string[]) => {
         return [];
       }
 
-      const values = result.rows.map((row) =>
-        Number(cellText(row[index] ?? null))
-      );
+      const parsed: { exact: BigDecimal.BigDecimal; numeric: number }[] = [];
 
-      return values.every((value, i) => value > (values[i - 1] ?? -Infinity))
-        ? [[name, values] as const]
-        : [];
+      for (const row of result.rows) {
+        const raw = cellText(row[index] ?? null);
+        const exact = BigDecimal.fromString(raw);
+        const numeric = Number(raw);
+        const previous = parsed.at(-1);
+
+        if (
+          Option.isNone(exact) ||
+          !Number.isFinite(numeric) ||
+          (previous !== undefined &&
+            (!BigDecimal.isGreaterThan(exact.value, previous.exact) ||
+              !(numeric > previous.numeric)))
+        ) {
+          return [];
+        }
+
+        parsed.push({ exact: exact.value, numeric });
+      }
+
+      return [[name, parsed] as const];
     })
   );
 
@@ -97,13 +112,17 @@ const quantitative = (result: QueryResult, measures: string[]) => {
       return (
         line === undefined &&
         axisUnit(x) === axisUnit(xEnd) &&
-        coordinates
-          .get(xEnd)
-          ?.every(
-            (end, i) =>
-              end > (starts?.[i] ?? Infinity) &&
-              end === (starts?.[i + 1] ?? end)
-          )
+        coordinates.get(xEnd)?.every((end, i) => {
+          const start = starts?.[i];
+          const next = starts?.[i + 1];
+
+          return (
+            start !== undefined &&
+            BigDecimal.isGreaterThan(end.exact, start.exact) &&
+            end.numeric > start.numeric &&
+            (next === undefined || BigDecimal.equals(end.exact, next.exact))
+          );
+        }) === true
       );
     }, "For xEnd, use steps only and contiguous, positive-width intervals in the same unit.");
 
@@ -111,7 +130,8 @@ const quantitative = (result: QueryResult, measures: string[]) => {
     props,
     description:
       "Numeric x in strictly increasing row order. Choose one to four distinct y fields in the same unit: line joins points, step holds each value until the next x. For steps only, xEnd binds contiguous interval ends. Include units in field names, e.g. Time (s), Actual (V), Target (V). Confirm units upstream.",
-    available: coordinates.size > 0 && measures.length > 1,
+    available:
+      coordinates.size > 0 && new Set(measures.map(visibleLabel)).size > 1,
   };
 };
 

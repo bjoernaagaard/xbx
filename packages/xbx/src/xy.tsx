@@ -201,7 +201,10 @@ export const StepLine = ({
   const lower =
     min >= 0 && max > 0 ? Math.max(0, min - padding) : min - padding;
 
-  const vertical = scaleLinear([lower, max + padding], [bottom, top]).nice(6);
+  const upper =
+    max <= 0 && min < 0 ? Math.min(0, max + padding) : max + padding;
+
+  const vertical = scaleLinear([lower, upper], [bottom, top]).nice(6);
 
   const yTicks = vertical.ticks(6);
   const formatY = tickFormatter(yTicks, false);

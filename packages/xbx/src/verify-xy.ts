@@ -7,8 +7,8 @@ const check = ({ x, end, series, xLabel, yLabel }: XYPlot) => {
 
   if (
     !svg ||
-    !xAxis ||
-    !yAxis ||
+    !(xAxis instanceof SVGLineElement) ||
+    !(yAxis instanceof SVGLineElement) ||
     document.querySelectorAll("svg").length !== 1
   ) {
     return ["expected one XY plot with two axes"];
@@ -16,17 +16,92 @@ const check = ({ x, end, series, xLabel, yLabel }: XYPlot) => {
 
   const visibility = { opacityProperty: true, visibilityProperty: true };
   const shown = (node: Element) => node.checkVisibility(visibility);
-  const bounds = svg.getBoundingClientRect();
-  const { left, right } = xAxis.getBoundingClientRect();
-  const { top, bottom } = yAxis.getBoundingClientRect();
   const tolerance = 0.01;
   const near = (a: number, b: number) => Math.abs(a - b) < tolerance;
+  const bounds = svg.getBoundingClientRect();
+
+  const segment = (line: SVGLineElement) => {
+    const ctm = line.getScreenCTM() ?? undefined;
+
+    const start = new DOMPoint(
+      line.x1.baseVal.value,
+      line.y1.baseVal.value
+    ).matrixTransform(ctm);
+
+    const stop = new DOMPoint(
+      line.x2.baseVal.value,
+      line.y2.baseVal.value
+    ).matrixTransform(ctm);
+
+    const inside =
+      start.x >= bounds.left &&
+      start.x <= bounds.right &&
+      stop.x >= bounds.left &&
+      stop.x <= bounds.right &&
+      start.y >= bounds.top &&
+      start.y <= bounds.bottom &&
+      stop.y >= bounds.top &&
+      stop.y <= bounds.bottom;
+
+    return {
+      start,
+      stop,
+      inside,
+      stroke: Number(getComputedStyle(line).strokeWidth.replace("px", "")),
+    };
+  };
+
+  const xSeg = segment(xAxis);
+  const ySeg = segment(yAxis);
+  const left = xSeg.start.x;
+  const right = xSeg.stop.x;
+  const bottom = xSeg.start.y;
+  const top = ySeg.start.y;
   const errors: string[] = [];
   const text = [...svg.querySelectorAll("text")];
   const keys = [...svg.querySelectorAll("polyline:not([data-plot])")];
   const labels = [...svg.querySelectorAll("[data-key]")];
   const lines = [...svg.querySelectorAll("polyline[data-plot]")];
   const boxes = [...text, ...keys].map((node) => node.getBoundingClientRect());
+
+  const hasName = () => {
+    const direct = svg.getAttribute("aria-label") ?? "";
+
+    if (direct.trim() !== "") {
+      return true;
+    }
+
+    const id = svg.getAttribute("aria-labelledby") ?? "";
+
+    return (
+      id !== "" &&
+      (svg.querySelector(`#${CSS.escape(id)}`)?.textContent.trim() ?? "") !== ""
+    );
+  };
+
+  const axesAligned = () =>
+    xSeg.stroke >= 1 &&
+    ySeg.stroke >= 1 &&
+    xSeg.inside &&
+    ySeg.inside &&
+    right > left &&
+    bottom > top &&
+    near(xSeg.start.y, xSeg.stop.y) &&
+    near(ySeg.start.x, ySeg.stop.x) &&
+    near(ySeg.start.x, left) &&
+    near(ySeg.stop.y, bottom);
+
+  const labelsFit = () =>
+    svg.querySelector('[data-title="x"]')?.textContent === xLabel &&
+    svg.querySelector('[data-title="y"]')?.textContent === yLabel &&
+    boxes.every(
+      (box) =>
+        box.width > 0 &&
+        box.left >= bounds.left &&
+        box.top >= bounds.top &&
+        box.right <= bounds.right &&
+        box.bottom <= bounds.bottom
+    );
 
   if (
     labels.some((label) => label.getBoundingClientRect().right > bounds.right)
@@ -35,17 +110,10 @@ const check = ({ x, end, series, xLabel, yLabel }: XYPlot) => {
   }
 
   if (
+    !hasName() ||
     ![svg, xAxis, yAxis, ...text, ...keys, ...lines].every(shown) ||
-    svg.querySelector('[data-title="x"]')?.textContent !== xLabel ||
-    svg.querySelector('[data-title="y"]')?.textContent !== yLabel ||
-    boxes.some(
-      (box) =>
-        box.width <= 0 ||
-        box.left < bounds.left ||
-        box.top < bounds.top ||
-        box.right > bounds.right ||
-        box.bottom > bounds.bottom
-    )
+    !axesAligned() ||
+    !labelsFit()
   ) {
     errors.push("XY axes or labels missing, hidden or clipped");
   }
@@ -95,18 +163,26 @@ const check = ({ x, end, series, xLabel, yLabel }: XYPlot) => {
             coord: Number.NaN,
             orthogonal: Number.NaN,
             labelCenter,
+            validMark: false,
           };
         }
 
-        const origin = new DOMPoint(0, 0).matrixTransform(
-          mark.getScreenCTM() ?? undefined
-        );
+        const tickSeg = segment(mark);
+
+        const validMark =
+          tickSeg.stroke >= 1 &&
+          (axis === "x"
+            ? near(tickSeg.start.x, tickSeg.stop.x) &&
+              tickSeg.stop.y - tickSeg.start.y >= 2
+            : near(tickSeg.start.y, tickSeg.stop.y) &&
+              tickSeg.start.x - tickSeg.stop.x >= 2);
 
         return {
           value,
-          coord: axis === "x" ? origin.x : origin.y,
-          orthogonal: axis === "x" ? origin.y : origin.x,
+          coord: axis === "x" ? tickSeg.start.x : tickSeg.start.y,
+          orthogonal: axis === "x" ? tickSeg.start.y : tickSeg.start.x,
           labelCenter,
+          validMark,
         };
       }
     );
@@ -131,6 +207,7 @@ const check = ({ x, end, series, xLabel, yLabel }: XYPlot) => {
         const previous = entries[i - 1];
 
         return (
+          entry.validMark &&
           Number.isFinite(entry.value) &&
           Number.isFinite(entry.coord) &&
           (previous === undefined || entry.value > previous.value) &&

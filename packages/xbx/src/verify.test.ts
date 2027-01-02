@@ -327,6 +327,30 @@ describe("quantitative lines and steps", () => {
       "series line contrast",
     ],
     [
+      "a displaced x axis",
+      'data-axis="x"',
+      'data-axis="x" transform="translate(0 -150)"',
+      "XY axes or labels",
+    ],
+    [
+      "a displaced y axis",
+      'data-axis="y"',
+      'data-axis="y" transform="translate(180 0)"',
+      "XY axes or labels",
+    ],
+    [
+      "a zero-width axis",
+      'data-axis="x"',
+      'data-axis="x" stroke-width="0"',
+      "XY axes or labels",
+    ],
+    [
+      "shifted tick marks",
+      'data-axis="tick" y2="5"',
+      'data-axis="tick" x1="40" x2="40" y2="5"',
+      "invalid x axis range or tick positions",
+    ],
+    [
       "a dark-on-dark stroke",
       'data-series="0"',
       'data-series="0" style="stroke:#14181e"',

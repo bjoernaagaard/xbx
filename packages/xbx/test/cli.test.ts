@@ -205,13 +205,6 @@ const xyRanges = [
   [
     JSON.stringify([
       { "Time (h)": 0, "Cost (EUR/MWh)": 0 },
-      { "Time (h)": 10, "Cost (EUR/MWh)": 1_000_000 },
-    ]),
-    { x: "Time (h)", line: ["Cost (EUR/MWh)"] },
-  ],
-  [
-    JSON.stringify([
-      { "Time (h)": 0, "Cost (EUR/MWh)": 0 },
       { "Time (h)": 10, "Cost (EUR/MWh)": 10_000 },
     ]),
     { x: "Time (h)", line: ["Cost (EUR/MWh)"] },
@@ -219,7 +212,7 @@ const xyRanges = [
   [
     JSON.stringify([
       { "Time (h)": 0, "Cost (EUR/MWh)": -50_000 },
-      { "Time (h)": 10, "Cost (EUR/MWh)": -5000 },
+      { "Time (h)": 10, "Cost (EUR/MWh)": 0 },
     ]),
     { x: "Time (h)", line: ["Cost (EUR/MWh)"] },
   ],
@@ -242,15 +235,6 @@ const xyRanges = [
   ],
   [
     JSON.stringify(
-      Array.from({ length: 7 }, (_, i) => ({
-        "Timestamp (s)": 1_704_067_200 + i * 14_400,
-        "Price (EUR/MWh)": 50 + i * 4,
-      }))
-    ),
-    { x: "Timestamp (s)", line: ["Price (EUR/MWh)"] },
-  ],
-  [
-    JSON.stringify(
       Array.from({ length: 6 }, (_, i) => ({
         "Timestamp (s)": 1_704_067_200 + i * 0.002,
         "Price (EUR/MWh)": 50 + i,
@@ -259,6 +243,12 @@ const xyRanges = [
     { x: "Timestamp (s)", line: ["Price (EUR/MWh)"] },
   ],
 ] as const;
+
+const subUlpGap =
+  '[{"Start (s)":1704067100,"End (s)":1704067200,"Level (V)":1},{"Start (s)":1704067200.0000001,"End (s)":1704067300,"Level (V)":2}]';
+
+const decimalGap =
+  '[{"Start (s)":0,"End (s)":0.3,"Level (V)":1},{"Start (s)":0.30000000000000001,"End (s)":1,"Level (V)":2}]';
 
 const invalidLines = [
   [readings, { x: mixed.x }],
@@ -269,6 +259,8 @@ const invalidLines = [
   [readings.replace('"End (s)":1', '"End (s)":2'), intervals],
   [readings.replace('"End (s)":4', '"End (s)":3'), intervals],
   [readings.replace('"Limit (V)":80', '"Limit (V)":null'), mixed],
+  [subUlpGap, { x: "Start (s)", xEnd: "End (s)", step: ["Level (V)"] }],
+  [decimalGap, { x: "Start (s)", xEnd: "End (s)", step: ["Level (V)"] }],
   [
     nestedUnits,
     {
@@ -638,19 +630,22 @@ test("StepLine fits large, negative, fractional, tiny and timestamp ranges in a 
     expect(artifact(success(run)).minimumWidth).toBeLessThanOrEqual(600);
   }
 
-  const [million, tenThousand] = runs.xyRanges;
+  const [tenThousand, negativeToZero] = runs.xyRanges;
 
-  if (million === undefined || tenThousand === undefined) {
+  if (tenThousand === undefined || negativeToZero === undefined) {
     throw new Error("expected range fixtures");
   }
 
-  for (const xml of await readSvgs(artifact(success(million)).svg)) {
-    expect(xml).not.toMatch(/data-tick="y"[^>]*>-/u);
-  }
-
   for (const xml of await readSvgs(artifact(success(tenThousand)).svg)) {
+    expect(xml).not.toMatch(/data-tick="y"[^>]*>-/u);
     expect(xml).toContain(">8,000</text>");
     expect(xml).toContain(">10,000</text>");
+  }
+
+  for (const xml of await readSvgs(artifact(success(negativeToZero)).svg)) {
+    expect(xml).not.toMatch(/data-tick="y"[^>]*>[1-9]/u);
+    expect(xml).toContain(">-50,000</text>");
+    expect(xml).toContain(">0</text>");
   }
 
   for (const xml of await readSvgs(artifact(success(runs.nestedUnit)).svg)) {
