@@ -279,7 +279,7 @@ const documentFor = (
 
       return (
         <>
-          <StepLine chart={chart} labelWidth={labelWidths.series} />
+          <StepLine chart={chart} widths={labelWidths} />
           <Table data={data} comparison={false} />
         </>
       );
@@ -330,12 +330,15 @@ export const renderView = async (
     category: 0,
     value: 0,
     series: 0,
+    xTick: 0,
+    yTick: 0,
+    yTitle: 0,
   });
 
   const { chart } = draft.expected;
 
   const { html, expected } =
-    chart?.kind === "bar" || (chart?.kind === "xy" && chart.series.length > 1)
+    chart?.kind === "bar" || chart?.kind === "xy"
       ? documentFor(result, catalog, element, await measureLabels(draft.html))
       : draft;
 

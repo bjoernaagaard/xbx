@@ -186,6 +186,49 @@ const years = JSON.stringify(
   }))
 );
 
+const xyRanges = [
+  [
+    JSON.stringify([
+      { "Time (h)": 0, "Cost (EUR/MWh)": 0 },
+      { "Time (h)": 10, "Cost (EUR/MWh)": 1_000_000 },
+    ]),
+    { x: "Time (h)", line: ["Cost (EUR/MWh)"] },
+  ],
+  [
+    JSON.stringify([
+      { "Time (h)": 0, "Cost (EUR/MWh)": -50_000 },
+      { "Time (h)": 10, "Cost (EUR/MWh)": -5000 },
+    ]),
+    { x: "Time (h)", line: ["Cost (EUR/MWh)"] },
+  ],
+  [
+    JSON.stringify([
+      { Fraction: 1 / 3, "Value (V)": 10 },
+      { Fraction: 0.5, "Value (V)": 25 },
+      { Fraction: 2 / 3, "Value (V)": 18 },
+    ]),
+    { x: "Fraction", line: ["Value (V)"] },
+  ],
+  [
+    JSON.stringify(
+      Array.from({ length: 12 }, (_, i) => ({
+        "Hour (h)": (i * 5) / 60,
+        "Rate (1/s)": (i + 1) * 1e-7,
+      }))
+    ),
+    { x: "Hour (h)", line: ["Rate (1/s)"] },
+  ],
+  [
+    JSON.stringify(
+      Array.from({ length: 7 }, (_, i) => ({
+        "Timestamp (s)": 1_704_067_200 + i * 14_400,
+        "Price (EUR/MWh)": 50 + i * 4,
+      }))
+    ),
+    { x: "Timestamp (s)", line: ["Price (EUR/MWh)"] },
+  ],
+] as const;
+
 const invalidLines = [
   [readings, { x: mixed.x }],
   [readings, { ...mixed, step: mixed.line }],
@@ -216,6 +259,12 @@ const runCommands = async () => {
     xy: inspect(readings),
     lines: await render(readings, { type: "StepLine", props: mixed }),
     intervals: await render(readings, { type: "StepLine", props: intervals }),
+    xyRanges: await Promise.all(
+      xyRanges.map(
+        async ([input, props]) =>
+          await render(input, { type: "StepLine", props })
+      )
+    ),
     invalidLines: await Promise.all(
       invalidLines.map(
         async ([input, props]) =>
@@ -531,5 +580,11 @@ test("StepLine keeps wide starting ticks clear of the y axis and stacks long ser
     for (const label of ["1990", "2025", ...annualSeries]) {
       expect(xml).toContain(`>${label}</text>`);
     }
+  }
+});
+
+test("StepLine fits large, negative, fractional, tiny and timestamp ranges in a 600px column", () => {
+  for (const run of runs.xyRanges) {
+    expect(artifact(success(run)).minimumWidth).toBeLessThanOrEqual(600);
   }
 });

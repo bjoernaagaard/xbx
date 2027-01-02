@@ -7,6 +7,57 @@ import { axisLabel } from "./result.ts";
 import { themes } from "./svg.ts";
 
 const patterns = ["none", "9 4", "2 3", "10 3 2 3"];
+const EDGE_PAD = 12;
+const LABEL_GAP = 10;
+const TICK_TEXT_GAP = 10;
+const MIN_PLOT_WIDTH = 150;
+const SHORTER_IN_SCIENTIFIC = 10_000;
+
+// Upstream: D3 rounds tick steps to 1, 2 or 5 and can draw √2.5 times the requested intervals. https://github.com/d3/d3-array/blob/main/src/ticks.js
+const MAX_INTERVALS_PER_TICK = Math.sqrt(2.5);
+
+const ordinary = new Intl.NumberFormat("en", {
+  useGrouping: "min2",
+  maximumSignificantDigits: 12,
+});
+
+const scientific = new Intl.NumberFormat("en", {
+  notation: "scientific",
+  maximumSignificantDigits: 12,
+});
+
+const usesScientific = (ticks: readonly number[], crowded: boolean) => {
+  const nonZero = ticks
+    .values()
+    .map(Math.abs)
+    .filter((value) => value > 0)
+    .toArray();
+
+  if (nonZero.length === 0) {
+    return false;
+  }
+
+  const largest = Math.max(...nonZero);
+  const smallest = Math.min(...nonZero);
+
+  return (
+    (crowded && largest >= SHORTER_IN_SCIENTIFIC) ||
+    largest >= 1e9 ||
+    smallest < 0.0001
+  );
+};
+
+const formatTick = (sci: boolean) => (value: number) =>
+  value === 0 ? "0" : (sci ? scientific : ordinary).format(value);
+
+export interface XYWidths {
+  series: number;
+  xTick: number;
+  yTick: number;
+  yTitle: number;
+}
+
+const DEFAULT_WIDTHS: XYWidths = { series: 0, xTick: 0, yTick: 0, yTitle: 0 };
 
 export const xyPlot = (
   headers: readonly string[],
@@ -46,38 +97,95 @@ const stroke = (index: number) => ({
   fill: "none",
 });
 
-const horizontalTicks = (min: number, max: number) => {
-  const gap = (max - min) * 0.09;
+const horizontalAxis = (
+  min: number,
+  max: number,
+  left: number,
+  right: number,
+  measuredTickWidth: number
+) => {
+  const plotWidth = right - left;
+  const need = (measuredTickWidth || 32) + LABEL_GAP;
 
-  const inside = scaleLinear()
-    .domain([min, max])
-    .ticks(7)
-    .filter((value) => value > min + gap && value < max - gap);
+  const fitting =
+    measuredTickWidth > 0
+      ? Math.floor(plotWidth / need / MAX_INTERVALS_PER_TICK)
+      : 6;
 
-  return [min, ...inside, max];
+  const raw = scaleLinear([min, max], [left, right]);
+  const maxCount = Math.min(Math.max(fitting, 2), 6);
+
+  for (let count = maxCount; count >= 2; count -= 1) {
+    const candidate = raw.ticks(count);
+
+    if (
+      candidate.length >= 2 &&
+      (measuredTickWidth === 0 ||
+        candidate.length === 2 ||
+        raw(at(candidate, 1)) - raw(at(candidate, 0)) >= need)
+    ) {
+      return {
+        scale: raw,
+        ticks: candidate,
+        crowded: measuredTickWidth > 0 && fitting < 2,
+      };
+    }
+  }
+
+  const fallback = raw.ticks(2);
+
+  if (fallback.length >= 2) {
+    return { scale: raw, ticks: fallback, crowded: true };
+  }
+
+  const niced = scaleLinear([min, max], [left, right]).nice(2);
+
+  return { scale: niced, ticks: niced.ticks(2), crowded: true };
 };
 
 // Gap: MUI puts its HTML legend outside the exported SVG. https://unpkg.com/@mui/x-charts@9.20.0/ChartsLegend/ChartsLegend.js
 // Gap: MUI stepAfter draws a path; Chrome exposes individual vertices on polylines, not paths. https://unpkg.com/@mui/x-charts@9.20.0/LineChart/AnimatedLine.js
 export const StepLine = ({
   chart,
-  labelWidth = 0,
+  widths = DEFAULT_WIDTHS,
 }: {
   chart: XYPlot;
-  labelWidth?: number;
+  widths?: XYWidths;
 }) => {
   const { x, end, series, xLabel, yLabel } = chart;
-  const left = 78;
-  const right = CHART_WIDTH - 36;
+  const yTitleWidth = widths.yTitle || 18;
+  const yTickWidth = widths.yTick || 32;
+  const xTickWidth = widths.xTick || 32;
+  const yTitleX = EDGE_PAD + yTitleWidth / 2;
+
+  const yAxisLeft = Math.ceil(
+    EDGE_PAD + yTitleWidth + LABEL_GAP + yTickWidth + TICK_TEXT_GAP
+  );
+
+  const xHalf = Math.ceil(xTickWidth / 2) + 8;
+  const right = CHART_WIDTH - Math.max(16, xHalf);
+  const left = Math.min(Math.max(yAxisLeft, xHalf), right - MIN_PLOT_WIDTH);
   const keyWidth = 50;
   const columnWidth = 320;
-  const columns = labelWidth + keyWidth + 10 <= columnWidth ? 2 : 1;
+
+  const columns =
+    series.length > 1 && widths.series + keyWidth + LABEL_GAP <= columnWidth
+      ? 2
+      : 1;
+
   const top = 26 * Math.ceil(series.length / columns) + 32;
   const bottom = top + 280;
   const tickBaseline = 27;
   const titleBaseline = bottom + tickBaseline + 28;
   const last = end ?? at(x, x.length - 1);
-  const horizontal = scaleLinear([at(x, 0), last], [left, right]);
+
+  const {
+    scale: horizontal,
+    ticks: xTicks,
+    crowded: crowdedX,
+  } = horizontalAxis(at(x, 0), last, left, right, widths.xTick);
+
+  const formatX = formatTick(usesScientific(xTicks, crowdedX));
   const values = series.flatMap((line) => line.values);
   const min = Math.min(...values);
   const max = Math.max(...values);
@@ -88,6 +196,8 @@ export const StepLine = ({
     [bottom, top]
   ).nice(6);
 
+  const yTicks = vertical.ticks(6);
+  const formatY = formatTick(usesScientific(yTicks, false));
   const title = `${series.map((line) => line.label).join(", ")} by ${xLabel}`;
 
   return (
@@ -114,7 +224,7 @@ export const StepLine = ({
             <text
               data-title="y"
               textAnchor="middle"
-              transform={`translate(20,${(top + bottom) / 2}) rotate(-90)`}
+              transform={`translate(${yTitleX},${(top + bottom) / 2}) rotate(-90)`}
               fontWeight={600}
             >
               {yLabel}
@@ -144,18 +254,18 @@ export const StepLine = ({
               y2={bottom}
               stroke={themes.light.ink}
             />
-            {horizontalTicks(at(x, 0), last).map((value) => (
+            {xTicks.map((value) => (
               <g
                 key={value}
                 transform={`translate(${horizontal(value)},${bottom})`}
               >
                 <line data-axis="tick" y2={5} stroke={themes.light.ink} />
                 <text data-tick="x" y={tickBaseline} textAnchor="middle">
-                  {value}
+                  {formatX(value)}
                 </text>
               </g>
             ))}
-            {vertical.ticks(6).map((value) => (
+            {yTicks.map((value) => (
               <g
                 key={value}
                 transform={`translate(${left},${vertical(value)})`}
@@ -172,7 +282,7 @@ export const StepLine = ({
                   textAnchor="end"
                   dominantBaseline="central"
                 >
-                  {value}
+                  {formatY(value)}
                 </text>
               </g>
             ))}

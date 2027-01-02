@@ -66,30 +66,83 @@ const check = ({ x, end, series, xLabel, yLabel }: XYPlot) => {
     errors.push("XY labels overlap");
   }
 
-  const scale = (axis: string, start: number, stop: number) => {
-    const ticks = [...svg.querySelectorAll(`[data-tick="${axis}"]`)];
-    const min = Number(ticks[0]?.textContent);
-    const max = Number(ticks.at(-1)?.textContent);
+  const scale = (axis: "x" | "y", start: number, stop: number) => {
+    const low = Math.min(start, stop);
+    const high = Math.max(start, stop);
+    const direction = Math.sign(stop - start);
+    const axisLine = axis === "x" ? bottom : left;
 
-    const position = (value: number) =>
-      start + ((value - min) / (max - min)) * (stop - start);
+    const entries = [...svg.querySelectorAll(`[data-tick="${axis}"]`)].map(
+      (tick) => {
+        const raw = tick.textContent?.trim() ?? "";
 
-    if (
-      !(max > min) ||
-      ticks.some((tick) => {
+        const value =
+          /^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?(?:[eE][+-]?\d+)?$/u.test(raw)
+            ? Number(raw.replaceAll(",", ""))
+            : Number.NaN;
+
+        const mark = tick.parentElement?.querySelector('[data-axis="tick"]');
         const box = tick.getBoundingClientRect();
 
-        const center =
+        const labelCenter =
           axis === "x"
             ? (box.left + box.right) / 2
             : (box.top + box.bottom) / 2;
 
-        return (
-          Math.abs(center - position(Number(tick.textContent))) > 1 ||
-          !Number.isFinite(Number(tick.textContent))
+        if (!(mark instanceof SVGLineElement) || !shown(mark)) {
+          return {
+            value,
+            coord: Number.NaN,
+            orthogonal: Number.NaN,
+            labelCenter,
+          };
+        }
+
+        const origin = new DOMPoint(0, 0).matrixTransform(
+          mark.getScreenCTM() ?? undefined
         );
-      })
-    ) {
+
+        return {
+          value,
+          coord: axis === "x" ? origin.x : origin.y,
+          orthogonal: axis === "x" ? origin.y : origin.x,
+          labelCenter,
+        };
+      }
+    );
+
+    const [first] = entries;
+    const last = entries.at(-1);
+
+    const position = (value: number) =>
+      first && last
+        ? first.coord +
+          ((value - first.value) / (last.value - first.value)) *
+            (last.coord - first.coord)
+        : Number.NaN;
+
+    const valid =
+      entries.length >= 2 &&
+      first !== undefined &&
+      last !== undefined &&
+      last.value > first.value &&
+      direction * (last.coord - first.coord) > 0 &&
+      entries.every((entry, i) => {
+        const previous = entries[i - 1];
+
+        return (
+          Number.isFinite(entry.value) &&
+          Number.isFinite(entry.coord) &&
+          (previous === undefined || entry.value > previous.value) &&
+          entry.coord >= low - tolerance &&
+          entry.coord <= high + tolerance &&
+          near(entry.orthogonal, axisLine) &&
+          near(entry.coord, position(entry.value)) &&
+          Math.abs(entry.labelCenter - entry.coord) <= 1
+        );
+      });
+
+    if (!valid) {
       errors.push(`invalid ${axis} axis range or tick positions`);
     }
 
