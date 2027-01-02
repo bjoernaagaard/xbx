@@ -29,6 +29,7 @@ const styles = `
 body{margin:0 auto;padding:24px;max-width:1050px;background:${themes.light.paper};color:${themes.light.ink};font:16px/1.45 system-ui,sans-serif}
 figure{margin:0 auto;width:${CHART_WIDTH}px}
 figcaption,caption{font-size:21px;font-weight:650;line-height:1.35;text-align:left;padding-bottom:12px;white-space:pre-wrap}
+figcaption{overflow-wrap:anywhere}
 table{border-collapse:collapse;min-width:50%;margin:12px auto 0}
 th,td{font-weight:400;text-align:left;padding:7px 14px;border-bottom:1px solid ${themes.light.rule};white-space:pre-wrap}
 thead th{background:#edf3f7;font-weight:600}

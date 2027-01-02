@@ -148,6 +148,9 @@ const crowdedTicks = signed
   .replace("-20.0700000000000002", "-400000000")
   .replace("39.3", "400000000");
 
+const unbrokenName =
+  "mean_absolute_percentage_error_relative_to_baseline_estimate";
+
 const shortBar = signed
   .replace("-20.0700000000000002", "1")
   .replace("39.3", "350");
@@ -204,6 +207,10 @@ const runCommands = async () => {
     ),
     crowdedTicks: await render(crowdedTicks, bars),
     shortBar: await render(shortBar, bars),
+    unbrokenCaption: await render(
+      signed.replaceAll('"price"', `"${unbrokenName}"`),
+      { ...bars, props: { ...bars.props, measure: unbrokenName } }
+    ),
     extreme: await render(
       signed.replace("-20.0700000000000002", "-9e15").replace("39.3", "-3e15"),
       bars
@@ -342,7 +349,7 @@ test("both SVGs open independently with the same signed chart, caption and label
   expect(light.bar).not.toBe(dark.bar);
 });
 
-test("long labels, crowded ticks and short bars stay readable in a 600px column", async () => {
+test("long labels, unbroken captions, crowded ticks and short bars stay readable in a 600px column", async () => {
   expect(await delivered(crowdedTicks, runs.crowdedTicks)).toContain(
     ">-2E8</tspan>"
   );
@@ -352,10 +359,29 @@ test("long labels, crowded ticks and short bars stay readable in a 600px column"
     runs.longLabels,
     runs.crowdedTicks,
     runs.shortBar,
+    runs.unbrokenCaption,
   ]) {
     const { minimumWidth, checks } = artifact(success(run));
     expect(minimumWidth).toBeLessThanOrEqual(600);
     expect(checks.join(" ")).toContain(`at least ${minimumWidth}px wide`);
+  }
+});
+
+test("a caption without spaces wraps in both SVGs without losing text", async () => {
+  const { svg } = artifact(success(runs.unbrokenCaption));
+
+  const images = await Promise.all(
+    Object.values(svg).map(async (file) => await Bun.file(file).text())
+  );
+
+  for (const xml of images) {
+    const lines = Array.from(
+      xml.matchAll(/<text [^>]*font-weight="650"[^>]*>(?<line>[^<]*)/gu),
+      (match) => match.groups?.["line"]
+    );
+
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.join("")).toBe(`${unbrokenName} (EUR) by area`);
   }
 });
 
