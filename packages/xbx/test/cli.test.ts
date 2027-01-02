@@ -292,6 +292,11 @@ const subUlpGap =
 const decimalGap =
   '[{"Start (s)":0,"End (s)":0.3,"Level (V)":1},{"Start (s)":0.30000000000000001,"End (s)":1,"Level (V)":2}]';
 
+const mixedDateNumber = JSON.stringify([
+  { Start: "2027-01-01", End: 1, "Level (V)": 10 },
+  { Start: "2027-04-01", End: 2, "Level (V)": 20 },
+]);
+
 const invalidLines = [
   [readings, { x: mixed.x }],
   [readings, { ...mixed, step: mixed.line }],
@@ -304,14 +309,7 @@ const invalidLines = [
   [subUlpGap, { x: "Start (s)", xEnd: "End (s)", step: ["Level (V)"] }],
   [decimalGap, { x: "Start (s)", xEnd: "End (s)", step: ["Level (V)"] }],
   [invalidDate, { x: "Delivery date", line: ["Forward (EUR/MWh)"] }],
-  [
-    calendarSeries,
-    {
-      x: "Delivery date",
-      xEnd: "Forward (EUR/MWh)",
-      step: ["Quote (EUR/MWh)"],
-    },
-  ],
+  [mixedDateNumber, { x: "Start", xEnd: "End", step: ["Level (V)"] }],
   [
     nestedUnits,
     {

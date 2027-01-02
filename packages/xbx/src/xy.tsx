@@ -73,20 +73,21 @@ const tickFormatter = (ticks: readonly number[], crowded: boolean) => {
   return (value: number) => (value === 0 ? "0" : formatter.format(value));
 };
 
+const padYear = (date: Date) => String(date.getUTCFullYear()).padStart(4, "0");
+
 const dateFormatter = (ticks: readonly Date[]) => {
   const allJan1 = ticks.every(
     (date) => date.getUTCMonth() === 0 && date.getUTCDate() === 1
   );
 
   if (allJan1) {
-    return (date: Date) => String(date.getUTCFullYear());
+    return padYear;
   }
 
   const allDay1 = ticks.every((date) => date.getUTCDate() === 1);
 
   if (allDay1) {
-    return (date: Date) =>
-      `${at(MONTHS, date.getUTCMonth())} ${date.getUTCFullYear()}`;
+    return (date: Date) => `${at(MONTHS, date.getUTCMonth())} ${padYear(date)}`;
   }
 
   return (date: Date) => date.toISOString().slice(0, 10);
@@ -265,9 +266,7 @@ const horizontalDateAxis = (
 
     if (
       candidate.length >= 2 &&
-      (measuredTickWidth === 0 ||
-        candidate.length === 2 ||
-        dateTicksFit(scale, candidate, need))
+      (measuredTickWidth === 0 || dateTicksFit(scale, candidate, need))
     ) {
       const format = dateFormatter(candidate);
 

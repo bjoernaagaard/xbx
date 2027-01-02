@@ -150,36 +150,42 @@ const check = ({ x, xKind, end, series, xLabel, yLabel }: XYPlot) => {
   ];
 
   const parseDateTick = (raw: string) => {
+    let year = Number.NaN;
+    let month = 1;
+    let day = 1;
+
     if (/^\d{4}$/u.test(raw)) {
-      return Date.UTC(Number(raw), 0, 1);
+      year = Number(raw);
+    } else {
+      const monthYear = /^(?<mon>[A-Z][a-z]{2}) (?<year>\d{4})$/u.exec(raw);
+      const iso = /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})$/u.exec(raw);
+
+      if (monthYear?.groups) {
+        const index = months.indexOf(monthYear.groups["mon"] ?? "");
+
+        if (index === -1) {
+          return Number.NaN;
+        }
+
+        year = Number(monthYear.groups["year"]);
+        month = index + 1;
+      } else if (iso?.groups) {
+        year = Number(iso.groups["year"]);
+        month = Number(iso.groups["month"]);
+        day = Number(iso.groups["day"]);
+      } else {
+        return Number.NaN;
+      }
     }
 
-    const monthYear = /^(?<mon>[A-Z][a-z]{2}) (?<year>\d{4})$/u.exec(raw);
-
-    if (monthYear?.groups) {
-      const month = months.indexOf(monthYear.groups["mon"] ?? "");
-
-      return month === -1
-        ? Number.NaN
-        : Date.UTC(Number(monthYear.groups["year"]), month, 1);
-    }
-
-    const iso = /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})$/u.exec(raw);
-
-    if (!iso?.groups) {
-      return Number.NaN;
-    }
-
-    const year = Number(iso.groups["year"]);
-    const month = Number(iso.groups["month"]);
-    const day = Number(iso.groups["day"]);
-    const ms = Date.UTC(year, month - 1, day);
-    const checkDate = new Date(ms);
+    const checkDate = new Date(0);
+    checkDate.setUTCFullYear(year, month - 1, day);
+    checkDate.setUTCHours(0, 0, 0, 0);
 
     return checkDate.getUTCFullYear() === year &&
       checkDate.getUTCMonth() === month - 1 &&
       checkDate.getUTCDate() === day
-      ? ms
+      ? checkDate.getTime()
       : Number.NaN;
   };
 

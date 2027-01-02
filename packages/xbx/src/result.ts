@@ -95,8 +95,9 @@ export const parseIsoDate = (text: string) => {
   const year = Number(match.groups["year"]);
   const month = Number(match.groups["month"]);
   const day = Number(match.groups["day"]);
-  const ms = Date.UTC(year, month - 1, day);
-  const check = new Date(ms);
+  const check = new Date(0);
+  check.setUTCFullYear(year, month - 1, day);
+  check.setUTCHours(0, 0, 0, 0);
 
   if (
     check.getUTCFullYear() !== year ||
@@ -106,7 +107,7 @@ export const parseIsoDate = (text: string) => {
     return null;
   }
 
-  return ms;
+  return check.getTime();
 };
 
 const maxMagnitude = BigDecimal.fromNumberUnsafe(Number.MAX_SAFE_INTEGER);
