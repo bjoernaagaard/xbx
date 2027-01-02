@@ -8,7 +8,7 @@ import { measure, selectors } from "./measure.ts";
 import type { Facts } from "./measure.ts";
 import { exportSvg, openSvg } from "./svg.ts";
 import { xyProblems } from "./verify-xy.ts";
-import type { XYPlot } from "./xy.tsx";
+import type { XYPlot } from "./xy-plot.ts";
 
 export interface BarPlot {
   kind: "bar";
@@ -16,6 +16,13 @@ export interface BarPlot {
   values: readonly number[];
   caption: string;
 }
+
+export const barDomain = (values: readonly number[]) => {
+  const low = Math.min(0, ...values);
+  const high = Math.max(0, ...values);
+
+  return { low: low < 0 ? low - (high - low) * 0.04 : low, high };
+};
 
 export interface ExpectedView {
   headers: readonly string[];
@@ -158,8 +165,8 @@ const barProblems = (
   axis: Mark,
   zeroLine: Mark
 ) => {
-  const low = Math.min(0, ...values);
-  const span = Math.max(0, ...values) - low;
+  const { low, high } = barDomain(values);
+  const span = high - low;
   const scale = span === 0 ? 0 : (axis.right - axis.left) / span;
   const zero = span === 0 ? zeroLine.left : axis.left - low * scale;
 

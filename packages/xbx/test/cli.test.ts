@@ -297,8 +297,31 @@ const mixedDateNumber = JSON.stringify([
   { Start: "2027-04-01", End: 2, "Level (V)": 20 },
 ]);
 
+const forecast = `[{"Day":1,"End":2,"Forecast (V)":3,"Low (V)":-40.0000000000000002,"High (V)":50},
+{"Day":2,"End":4,"Forecast (V)":4,"Low (V)":4,"High (V)":4}]`;
+
+const band = {
+  lower: "Low (V)",
+  upper: "High (V)",
+  label: "90% prediction interval",
+};
+
+const prediction = {
+  x: "Day",
+  yLabel: "Voltage",
+  line: ["Forecast (V)"],
+  band,
+};
+
 const invalidLines = [
+  [forecast.replace('"Low (V)":4', '"Low (V)":4.0000000000000001'), prediction],
+  [forecast.replace('"High (V)":50', '"High (V)":1e400'), prediction],
+  [forecast.replace('"Low (V)":4', '"Low (V)":null'), prediction],
+  [forecast, { ...prediction, band: { ...band, lower: "End" } }],
+  [forecast, { ...prediction, band: { ...band, label: "Forecast" } }],
+  [forecast, { ...prediction, band: { ...band, lower: band.upper } }],
   [readings, { x: mixed.x }],
+  [readings, { ...mixed, yLabel: "  \u200B" }],
   [readings, { ...mixed, step: mixed.line }],
   [readings, { ...mixed, step: ["End (s)"] }],
   [readings, { ...mixed, x: "Note" }],
@@ -344,6 +367,27 @@ const runCommands = async () => {
       { type: "StepLine", props: mixed }
     ),
     xy: inspect(readings),
+    forecast: await render(forecast, { type: "StepLine", props: prediction }),
+    missingUpper: await render(forecast, {
+      type: "StepLine",
+      props: { ...prediction, band: { lower: band.lower, label: band.label } },
+    }),
+    heldForecast: await render(forecast, {
+      type: "StepLine",
+      props: { x: "Day", xEnd: "End", step: prediction.line, band },
+    }),
+    longYLabel: await render(readings, {
+      type: "StepLine",
+      props: {
+        x: mixed.x,
+        line: mixed.line,
+        yLabel: "Voltage measured at the receiving terminal",
+      },
+    }),
+    labelled: await render(readings, {
+      type: "StepLine",
+      props: { ...mixed, yLabel: "Voltage" },
+    }),
     lines: await render(readings, { type: "StepLine", props: mixed }),
     intervals: await render(readings, { type: "StepLine", props: intervals }),
     calendarLine: await render(calendarSeries, {
@@ -499,7 +543,7 @@ test("inspection exposes field choices, not query text or rows; changing whitesp
   expect(fails(runs.paged)).toContain("Partial");
 });
 
-test("a proposal selects fields only, never expressions, data or layout", () => {
+test("a proposal selects fields and labels, never expressions, data or layout", () => {
   expect(runs.mixed.stderr).toContain("unit");
   expect(runs.duplicate.stderr).toContain("category");
 
@@ -538,6 +582,7 @@ test("both SVGs open independently with the same signed chart, caption and label
       bar: string;
       labels: string[];
       widths: number[];
+      negativeGap: number;
       title: string;
       external: boolean;
     }>(`(() => {
@@ -549,6 +594,7 @@ test("both SVGs open independently with the same signed chart, caption and label
         bar: getComputedStyle(bars[0]).fill,
         labels: [...root.querySelectorAll("text")].map(node => node.textContent),
         widths: bars.map(node => node.getBoundingClientRect().width),
+        negativeGap: bars[0].getBoundingClientRect().left - root.querySelector(".MuiChartsAxis-directionY .MuiChartsAxis-line").getBoundingClientRect().left,
         title: root.querySelector("title").textContent,
         external: Boolean(root.querySelector("script, foreignObject, image, [href]")),
       };
@@ -563,6 +609,7 @@ test("both SVGs open independently with the same signed chart, caption and label
     expect(light.labels).toContain(label);
   }
 
+  expect(light.negativeGap).toBeGreaterThan(1);
   expect(light.widths).toHaveLength(3);
   expect(light.widths[1]).toBe(0);
   expect(light.external).toBe(false);
@@ -685,6 +732,47 @@ test.each([
       expect(xml).toContain(`>${end}</text>`);
       expect(xml).toContain(">V</text>");
       expect(xml).not.toMatch(/data-tick="y"[^>]*>0</u);
+    }
+  }
+);
+
+test("StepLine asks for a shorter yLabel before the title reaches the legend", () => {
+  expect(fails(runs.longYLabel)).toContain("shorten yLabel");
+  expect(runs.longYLabel.files).toEqual([false, false, false, false]);
+});
+
+test("StepLine moves the shared unit to the named y axis, not out of the table", async () => {
+  const html = await delivered(readings, runs.labelled);
+  expect(html).toContain(">Reading (V)</th>");
+  expect(html).toContain(">Limit (V)</th>");
+
+  for (const xml of await readSvgs(artifact(success(runs.labelled)).svg)) {
+    expect(xml).toContain(">Voltage (V)</text>");
+    expect(xml).toContain(">Reading</text>");
+    expect(xml).toContain(">Limit</text>");
+  }
+});
+
+test("StepLine identifies the missing band bound", () => {
+  expect(fails(runs.missingUpper)).toMatch(/band.*upper/u);
+});
+
+test.each(["forecast", "heldForecast"] as const)(
+  "StepLine fits both bounds and keeps exact decimals in the table for %s",
+  async (name) => {
+    const run = runs[name];
+    const html = await delivered(forecast, run);
+    expect(html).toContain(">Low (V)</th>");
+    expect(html).toContain(">High (V)</th>");
+    expect(html).toContain(">-40.0000000000000002</td>");
+
+    for (const xml of await readSvgs(artifact(success(run)).svg)) {
+      expect(xml).toContain('<polygon data-band="plot"');
+      expect(xml.indexOf("<polygon")).toBeLessThan(xml.indexOf("<line"));
+      expect(xml).toContain(">90% prediction interval</text>");
+      expect(xml).toContain(">-40</text>");
+      expect(xml).not.toContain("Low (V)");
+      expect(xml).not.toContain("High (V)");
     }
   }
 );

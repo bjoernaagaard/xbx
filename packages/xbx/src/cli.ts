@@ -83,11 +83,7 @@ const render = Command.make(
       const { sha256, element } = yield* Schema.decodeUnknownEffect(View, {
         onExcessProperty: "error",
       })(view).pipe(
-        Effect.mapError(() =>
-          failure(
-            "Expected a view with sha256 and one literal element (type and field-name props only)."
-          )
-        )
+        Effect.mapError((error) => failure(`Invalid view. ${error.message}`))
       );
 
       const source = yield* readResult;

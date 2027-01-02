@@ -19,7 +19,8 @@ const sample = (query: typeof selectors) => {
   const inspect = (
     node: Element,
     role: string,
-    property: "fill" | "stroke" | "color"
+    property: "fill" | "stroke" | "color",
+    surface?: string
   ) => {
     const style = getComputedStyle(node);
     const foreground = style[property];
@@ -33,7 +34,7 @@ const sample = (query: typeof selectors) => {
     let opacity =
       property === "color" ? 1 : Number(style[`${property}Opacity`]);
 
-    let background = "";
+    let background = surface ?? "";
 
     for (
       let parent: Element | null = node;
@@ -67,8 +68,23 @@ const sample = (query: typeof selectors) => {
     }
   }
 
+  for (const mark of root.querySelectorAll("[data-band]")) {
+    inspect(mark, "band", "fill");
+  }
+
+  const band = root.querySelector('[data-band="plot"]');
+
   for (const series of root.querySelectorAll("polyline[data-series]")) {
     inspect(series, "series line", "stroke");
+
+    if (band && series.matches("[data-plot]")) {
+      inspect(
+        series,
+        "series line on band",
+        "stroke",
+        getComputedStyle(band).fill
+      );
+    }
   }
 
   for (const line of root.querySelectorAll(

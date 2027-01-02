@@ -2,9 +2,10 @@ import { beforeAll, describe, expect, test } from "bun:test";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { capture } from "./verify.ts";
+import { barDomain, capture } from "./verify.ts";
 import type { ExpectedView } from "./verify.ts";
-import { StepLine, xyPlot } from "./xy.tsx";
+import { xyPlot } from "./xy-plot.ts";
+import { StepLine } from "./xy.tsx";
 
 const AXIS_LEFT = 350;
 const AXIS_WIDTH = 670;
@@ -26,8 +27,8 @@ const figure = ({
   values,
   caption,
 }: ReturnType<typeof view>["chart"]) => {
-  const low = Math.min(0, ...values);
-  const span = Math.max(0, ...values) - low;
+  const { low, high } = barDomain(values);
+  const span = high - low;
 
   const x = (value: number) =>
     AXIS_LEFT +
@@ -115,8 +116,8 @@ describe("WCAG 2.2 contrast", () => {
     ["a faint nonzero bar", "#246795", "#aaa", "bar contrast"],
     [
       "a faint zero line",
-      'd="M 541',
-      'stroke-opacity="0.2" d="M 541',
+      'd="M 559',
+      'stroke-opacity="0.2" d="M 559',
       "reference line contrast",
     ],
     [
@@ -173,8 +174,8 @@ describe("text size in a documentation column", () => {
 
 describe("rejected charts", () => {
   test.each([
-    ["a shortened bar", 'width="479"', 'width="470"', "bars do not match"],
-    ["a reversed bar", 'x="350" y="3"', 'x="541" y="3"', "bars do not match"],
+    ["a shortened bar", 'width="460"', 'width="450"', "bars do not match"],
+    ["a reversed bar", 'x="376" y="3"', 'x="560" y="3"', "bars do not match"],
     ["a missing bar", "MuiBarChart-element", "gone", "2 bars, expected 3"],
     ["a transparent bar", "#246795", "none", "bars are hidden"],
     [
@@ -183,7 +184,7 @@ describe("rejected charts", () => {
       'style="clip-path:inset(0 40px 0 0)"',
       "bars are hidden or clipped",
     ],
-    ["a moved zero line", "M 541", "M 560", "not at zero"],
+    ["a moved zero line", "M 559", "M 580", "not at zero"],
     ["a wrong category", "<tspan>Area 2", "<tspan>Area 9", "category labels"],
     [
       "a zero-width label",
@@ -284,7 +285,7 @@ describe("quantitative lines and steps", () => {
     ["4", "13", "12"],
   ];
 
-  const chart = xyPlot(headers, rows, false, 1);
+  const chart = xyPlot(headers, rows, { intervals: false, linearCount: 1 });
   const expected = { headers, rows, numeric: [true, true, true], chart };
   const html = page(expected, renderToStaticMarkup(StepLine({ chart })));
 
@@ -357,6 +358,61 @@ describe("quantitative lines and steps", () => {
       "dark.svg series line contrast",
     ],
   ] as const)("rejects %s", async (_, from, to, message) => {
+    const changed = html.replaceAll(from, to);
+    expect(changed).not.toBe(html);
+    await expect(capture(changed, expected)).rejects.toThrow(message);
+  });
+});
+
+describe("prediction bands", () => {
+  const headers = ["Day", "Forecast", "Lower", "Upper"];
+
+  const rows = [
+    ["1", "11", "9", "15"],
+    ["2", "12", "8", "17"],
+  ];
+
+  const chart = xyPlot(headers, rows, {
+    intervals: false,
+    linearCount: 1,
+    bandLabel: "90% interval",
+  });
+
+  const expected = { headers, rows, numeric: headers.map(() => true), chart };
+  const html = page(expected, renderToStaticMarkup(StepLine({ chart })));
+
+  test.each([
+    [
+      "displaced bounds",
+      'data-band="plot"',
+      'data-band="plot" transform="translate(0 1)"',
+      "band vertices",
+    ],
+    [
+      "a mislabeled swatch",
+      ">90% interval</text>",
+      ">80% interval</text>",
+      "band label",
+    ],
+    [
+      "a translucent band",
+      'data-band="plot"',
+      'data-band="plot" fill-opacity="0.2"',
+      "band contrast",
+    ],
+    [
+      "a stroke lost on the band",
+      'data-series="0"',
+      'data-series="0" style="stroke:#246795"',
+      "series line on band contrast",
+    ],
+    [
+      "a low-contrast stroke only in the dark export",
+      "data-band=",
+      'style="fill:#8796a5" data-band=',
+      "dark.svg series line on band contrast",
+    ],
+  ])("rejects %s", async (_, from, to, message) => {
     const changed = html.replaceAll(from, to);
     expect(changed).not.toBe(html);
     await expect(capture(changed, expected)).rejects.toThrow(message);

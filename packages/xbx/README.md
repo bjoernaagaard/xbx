@@ -32,7 +32,9 @@ The response lists the columns, the views you can draw and the `sha256` fingerpr
 }
 ```
 
-For a numeric or ISO `YYYY-MM-DD` date x axis, choose `StepLine` instead. For example, use `"props": {"x":"Time (s)","line":["Reading (V)"],"step":["Limit (V)"]}` to compare a reading with a limit that changes in steps. Order rows by increasing x and give all measures the same unit.
+For a numeric or ISO `YYYY-MM-DD` date x axis, choose `StepLine` instead. For example, use `"props": {"x":"Time (s)","line":["Reading (V)"],"step":["Limit (V)"]}` to compare a reading with a limit that changes in steps. Order rows by increasing x and give all measures the same unit. Give `yLabel` the quantity name without a unit. Add `"yLabel":"Voltage"` to show `Voltage (V)` on the axis and omit `(V)` from the legend.
+
+To shade a confidence interval, add `"band":{"lower":"Low (V)","upper":"High (V)","label":"95% confidence interval"}`. Choose two additional measures in the same unit, with the lower value no greater than the upper in every row. The band follows straight segments with `line` and steps with `step` alone. Both columns stay in the report table.
 
 Then render the same result:
 

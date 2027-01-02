@@ -8,14 +8,16 @@ import { BarChart } from "@mui/x-charts/BarChart";
 import { ChartsReferenceLine } from "@mui/x-charts/ChartsReferenceLine";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { bandFields } from "./catalog.ts";
 import type { ViewCatalog, ViewElement } from "./catalog.ts";
 import { CHART_WIDTH, MIN_TEXT_PX } from "./legibility.ts";
 import { axisLabel, cellText } from "./result.ts";
 import type { QueryResult } from "./result.ts";
 import { themes } from "./svg.ts";
-import { capture, measureLabels } from "./verify.ts";
+import { barDomain, capture, measureLabels } from "./verify.ts";
 import type { BarPlot, ExpectedView, LabelWidths } from "./verify.ts";
-import { StepLine, xyPlot } from "./xy.tsx";
+import { xyPlot } from "./xy-plot.ts";
+import { StepLine } from "./xy.tsx";
 
 const LABEL_PX = 14;
 const LABEL_GAP = 10;
@@ -61,8 +63,7 @@ const chartLayout = (
   values: readonly number[],
   { category, value }: LabelWidths
 ) => {
-  const low = Math.min(0, ...values);
-  const high = Math.max(0, ...values);
+  const { low, high } = barDomain(values);
   const tickWidth = value + LABEL_GAP;
   const endMargin = Math.ceil(tickWidth / 2);
 
@@ -78,6 +79,8 @@ const chartLayout = (
   return {
     categoryWidth,
     endMargin,
+    domainLimit:
+      low < 0 ? () => ({ min: low, max: high }) : ("strict" as const),
     tickNumber: Math.min(Math.max(fitting, fewest), 5),
     valueFormatter: tickFormatter(
       fitting < fewest && Math.max(-low, high) >= SHORTER_IN_SCIENTIFIC
@@ -87,7 +90,7 @@ const chartLayout = (
 
 const Comparison = ({
   chart,
-  layout: { categoryWidth, endMargin, tickNumber, valueFormatter },
+  layout: { categoryWidth, endMargin, domainLimit, tickNumber, valueFormatter },
 }: {
   chart: BarPlot;
   layout: ReturnType<typeof chartLayout>;
@@ -109,7 +112,7 @@ const Comparison = ({
         xAxis={[
           {
             scaleType: "linear",
-            domainLimit: "strict",
+            domainLimit,
             tickNumber,
             tickLabelStyle: { fontSize: LABEL_PX },
             valueFormatter,
@@ -265,16 +268,24 @@ const documentFor = (
         </>
       );
     },
-    StepLine: ({ props: { x, xEnd, line = [], step = [] } }) => {
+    StepLine: ({ props: { x, xEnd, yLabel, band, line = [], step = [] } }) => {
       const headers = [
         x,
         ...(xEnd === undefined ? [] : [xEnd]),
         ...line,
         ...step,
+        ...bandFields(band),
       ];
 
       const data = project(result, headers, false);
-      const chart = xyPlot(headers, data.rows, xEnd !== undefined, line.length);
+
+      const chart = xyPlot(headers, data.rows, {
+        intervals: xEnd !== undefined,
+        linearCount: line.length,
+        bandLabel: band?.label,
+        yLabel,
+      });
+
       expected = { ...data, chart };
 
       return (
@@ -400,6 +411,11 @@ export const renderView = async (
             "series vertices and interpolation on shared numeric axes",
             "axis ranges, series labels and distinct stroke patterns",
             "line and axis contrast (page, light.svg, dark.svg)",
+            ...(expected.chart.band
+              ? [
+                  "band bounds, legend and contrast against background and series",
+                ]
+              : []),
           ]
         : []),
     ],
@@ -412,6 +428,11 @@ export const renderView = async (
         : []),
       ...(expected.chart?.kind === "xy"
         ? ["Confirm axis units and comparability of all y measures upstream."]
+        : []),
+      ...(expected.chart?.kind === "xy" && expected.chart.band
+        ? [
+            "Confirm the interval type and level in the band label upstream. Check that the traces do not hide a narrow band.",
+          ]
         : []),
       "overall accessibility compliance",
       `readability of SVGs shown narrower than ${proof.minimumWidth}px`,
