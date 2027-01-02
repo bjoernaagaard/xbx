@@ -461,9 +461,13 @@ const widest = (labels: readonly Mark[]) =>
 export const measureLabels = async (html: string) =>
   await withChrome(async (view) => {
     await load(view, html);
-    const { categoryLabels, valueLabels } = await readFacts(view);
+    const { categoryLabels, valueLabels, seriesLabels } = await readFacts(view);
 
-    return { category: widest(categoryLabels), value: widest(valueLabels) };
+    return {
+      category: widest(categoryLabels),
+      value: widest(valueLabels),
+      series: widest(seriesLabels),
+    };
   });
 
 export type LabelWidths = Awaited<ReturnType<typeof measureLabels>>;

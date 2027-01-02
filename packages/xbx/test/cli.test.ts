@@ -174,6 +174,18 @@ const intervals = {
   step: ["Reading (V)", "Limit (V)"],
 };
 
+const annualSeries = [
+  "Average voltage at the first receiving terminal (V)",
+  "Nominal voltage at the second sending terminal (V)",
+];
+
+const years = JSON.stringify(
+  Array.from({ length: 36 }, (_, i) => ({
+    Year: 1990 + i,
+    ...Object.fromEntries(annualSeries.map((name, j) => [name, i * 1.3 + j])),
+  }))
+);
+
 const invalidLines = [
   [readings, { x: mixed.x }],
   [readings, { ...mixed, step: mixed.line }],
@@ -193,6 +205,14 @@ const runCommands = async () => {
   await Bun.write(existing, "keep");
 
   return {
+    years: await render(years, {
+      type: "StepLine",
+      props: { x: "Year", line: annualSeries },
+    }),
+    negative: await render(
+      readings.replace('"Time (s)":0', '"Time (s)":-10.25'),
+      { type: "StepLine", props: mixed }
+    ),
     xy: inspect(readings),
     lines: await render(readings, { type: "StepLine", props: mixed }),
     intervals: await render(readings, { type: "StepLine", props: intervals }),
@@ -500,3 +520,16 @@ test.each([
     }
   }
 );
+
+test("StepLine keeps wide starting ticks clear of the y axis and stacks long series names", async () => {
+  expect(artifact(success(runs.negative)).minimumWidth).toBeLessThanOrEqual(
+    600
+  );
+  const { svg } = artifact(success(runs.years));
+
+  for (const xml of await readSvgs(svg)) {
+    for (const label of ["1990", "2025", ...annualSeries]) {
+      expect(xml).toContain(`>${label}</text>`);
+    }
+  }
+});

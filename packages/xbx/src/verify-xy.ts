@@ -29,6 +29,12 @@ const check = ({ x, end, series, xLabel, yLabel }: XYPlot) => {
   const boxes = [...text, ...keys].map((node) => node.getBoundingClientRect());
 
   if (
+    labels.some((label) => label.getBoundingClientRect().right > bounds.right)
+  ) {
+    errors.push("shorten the series names to fit the legend");
+  }
+
+  if (
     ![svg, xAxis, yAxis, ...text, ...keys, ...lines].every(shown) ||
     svg.querySelector('[data-title="x"]')?.textContent !== xLabel ||
     svg.querySelector('[data-title="y"]')?.textContent !== yLabel ||

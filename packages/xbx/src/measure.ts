@@ -89,6 +89,7 @@ export const measure = (query: typeof selectors) => {
     named: Boolean(name) && captions[0]?.id === name,
     svgs: marks("figure > [role=img] svg"),
     bars: marks(query.bar),
+    seriesLabels: marks("[data-key]"),
     categoryLabels: marks(query.categoryLabel),
     categoryLines: marks(query.categoryLine),
     valueLabels: marks(query.valueLabel),

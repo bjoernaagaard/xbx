@@ -57,12 +57,25 @@ const horizontalTicks = (min: number, max: number) => {
   return [min, ...inside, max];
 };
 
-export const StepLine = ({ chart }: { chart: XYPlot }) => {
+// Gap: MUI puts its HTML legend outside the exported SVG. https://unpkg.com/@mui/x-charts@9.20.0/ChartsLegend/ChartsLegend.js
+// Gap: MUI stepAfter draws a path; Chrome exposes individual vertices on polylines, not paths. https://unpkg.com/@mui/x-charts@9.20.0/LineChart/AnimatedLine.js
+export const StepLine = ({
+  chart,
+  labelWidth = 0,
+}: {
+  chart: XYPlot;
+  labelWidth?: number;
+}) => {
   const { x, end, series, xLabel, yLabel } = chart;
   const left = 78;
   const right = CHART_WIDTH - 36;
-  const top = 26 * Math.ceil(series.length / 2) + 32;
+  const keyWidth = 50;
+  const columnWidth = 320;
+  const columns = labelWidth + keyWidth + 10 <= columnWidth ? 2 : 1;
+  const top = 26 * Math.ceil(series.length / columns) + 32;
   const bottom = top + 280;
+  const tickBaseline = 27;
+  const titleBaseline = bottom + tickBaseline + 28;
   const last = end ?? at(x, x.length - 1);
   const horizontal = scaleLinear([at(x, 0), last], [left, right]);
   const values = series.flatMap((line) => line.values);
@@ -80,17 +93,17 @@ export const StepLine = ({ chart }: { chart: XYPlot }) => {
   return (
     <figure>
       <div role="img" aria-label={title}>
-        <svg width={CHART_WIDTH} height={bottom + 60} aria-label={title}>
+        <svg width={CHART_WIDTH} height={titleBaseline + 11} aria-label={title}>
           <g fontSize={14}>
             {series.map(({ label }, i) => (
               <g
                 key={label}
-                transform={`translate(${12 + (i % 2) * 320},${14 + Math.floor(i / 2) * 26})`}
+                transform={`translate(${12 + (i % columns) * columnWidth},${14 + Math.floor(i / columns) * 26})`}
               >
                 <polyline {...stroke(i)} points="0,0 40,0" />
                 <text
                   data-key=""
-                  x={50}
+                  x={keyWidth}
                   dominantBaseline="central"
                   fontWeight={600}
                 >
@@ -110,7 +123,7 @@ export const StepLine = ({ chart }: { chart: XYPlot }) => {
               data-title="x"
               textAnchor="middle"
               x={(left + right) / 2}
-              y={bottom + 49}
+              y={titleBaseline}
               fontWeight={600}
             >
               {xLabel}
@@ -137,7 +150,7 @@ export const StepLine = ({ chart }: { chart: XYPlot }) => {
                 transform={`translate(${horizontal(value)},${bottom})`}
               >
                 <line data-axis="tick" y2={5} stroke={themes.light.ink} />
-                <text data-tick="x" y={21} textAnchor="middle">
+                <text data-tick="x" y={tickBaseline} textAnchor="middle">
                   {value}
                 </text>
               </g>
