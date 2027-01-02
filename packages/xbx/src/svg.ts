@@ -7,12 +7,14 @@ export const themes = {
     paper: "#ffffff",
     ink: "#192637",
     accent: "#246795",
+    series: ["#246795", "#b44b12", "#08765b", "#77459e"],
     rule: "#dfe5eb",
   },
   dark: {
     paper: "#14181e",
     ink: "#edf3f7",
     accent: "#72bced",
+    series: ["#72bced", "#ffab70", "#60dcb4", "#ce9bfa"],
     rule: "#384657",
   },
 };
@@ -116,16 +118,17 @@ const standalone = (
   const padding = 16;
 
   const top =
-    (caption ?? table.tHead)?.getBoundingClientRect().top ?? region.top;
+    (chart ? caption : table.tHead)?.getBoundingClientRect().top ?? region.top;
 
-  const bounds = chart
-    ? Array.from(
-        chart.querySelectorAll(
-          `${query.categoryLabel}, ${query.valueLabel}, ${query.valueLine}`
-        ),
-        (node) => node.getBoundingClientRect()
-      )
-    : [region];
+  const bounds =
+    chart && caption
+      ? Array.from(
+          chart.querySelectorAll(
+            `${query.categoryLabel}, ${query.valueLabel}, ${query.valueLine}`
+          ),
+          (node) => node.getBoundingClientRect()
+        )
+      : [region];
 
   const left = Math.min(...bounds.map((box) => box.left));
   let contentWidth = Math.max(...bounds.map((box) => box.right)) - left;
@@ -150,6 +153,7 @@ const standalone = (
   const title = create("title", { id: "title" });
   title.textContent =
     caption?.textContent ??
+    chart?.getAttribute("aria-label") ??
     [...table.querySelectorAll("thead th")]
       .map((cell) => cell.textContent)
       .join(", ");
@@ -202,6 +206,16 @@ const standalone = (
 
     for (const bar of svg.querySelectorAll(query.bar)) {
       bar.setAttribute("fill", theme.accent);
+    }
+
+    for (const mark of svg.querySelectorAll<SVGElement>(
+      "polyline[data-series]"
+    )) {
+      const color = theme.series[Number(mark.dataset["series"])];
+
+      if (color !== undefined) {
+        mark.setAttribute("stroke", color);
+      }
     }
 
     for (const line of svg.querySelectorAll<SVGElement>(

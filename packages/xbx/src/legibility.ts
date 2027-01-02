@@ -1,3 +1,5 @@
+export const CHART_WIDTH = 660;
+
 /** The column, in CSS pixels, that a chart must fit without its text becoming too small. */
 export const COLUMN_WIDTH = 600;
 

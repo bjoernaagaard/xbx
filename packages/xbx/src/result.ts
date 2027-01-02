@@ -80,10 +80,35 @@ export const cellText = (cell: Cell) => {
 
 export const axisLabel = (text: string) => text.trim().replaceAll(/\s+/gu, " ");
 
-const visibleLabel = (text: string) =>
+export const visibleLabel = (text: string) =>
   axisLabel(
     text.replaceAll(/\p{Default_Ignorable_Code_Point}/gu, "")
   ).normalize();
+
+export const parseIsoDate = (text: string) => {
+  const match = /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})$/u.exec(text);
+
+  if (!match?.groups) {
+    return null;
+  }
+
+  const year = Number(match.groups["year"]);
+  const month = Number(match.groups["month"]);
+  const day = Number(match.groups["day"]);
+  const check = new Date(0);
+  check.setUTCFullYear(year, month - 1, day);
+  check.setUTCHours(0, 0, 0, 0);
+
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  return check.getTime();
+};
 
 const maxMagnitude = BigDecimal.fromNumberUnsafe(Number.MAX_SAFE_INTEGER);
 

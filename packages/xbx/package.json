@@ -1,7 +1,7 @@
 {
   "name": "@dynd/xbx",
   "version": "0.1.1",
-  "description": "Turn a JSON query result into a checked bar chart or table, saved as light and dark SVGs, PNG and offline HTML",
+  "description": "Turn a JSON query result into a checked chart or table, saved as light and dark SVGs, PNG and offline HTML",
   "homepage": "https://github.com/bjoernaagaard/xbx#readme",
   "bugs": {
     "url": "https://github.com/bjoernaagaard/xbx/issues"
@@ -33,12 +33,14 @@
     "@mui/material": "catalog:",
     "@mui/system": "catalog:",
     "@mui/x-charts": "catalog:",
+    "d3-scale": "catalog:",
     "effect": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@types/d3-scale": "4.0.9",
     "plotly.js": "catalog:",
     "react-plotly.js": "catalog:"
   },

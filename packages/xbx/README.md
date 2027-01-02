@@ -1,6 +1,6 @@
 # xbx
 
-xbx turns a JSON result from a database or API into a bar chart or a table. You or your agent choose the columns. xbx reads the values from the result, checks the figure in Chrome and saves light and dark SVGs, a PNG and an offline HTML page.
+xbx turns a JSON result from a database or API into a bar chart, a line chart or a table. You or your agent choose the columns. xbx reads the values from the result, checks the figure in Chrome and saves light and dark SVGs, a PNG and an offline HTML page.
 
 ![Installed solar capacity in eight states. California has 4,395 MW, followed by Arizona with 1,078 MW.](https://raw.githubusercontent.com/bjoernaagaard/xbx/main/docs/solar-capacity.png)
 
@@ -31,6 +31,8 @@ The response lists the columns, the views you can draw and the `sha256` fingerpr
   }
 }
 ```
+
+For a numeric or ISO `YYYY-MM-DD` date x axis, choose `StepLine` instead. For example, use `"props": {"x":"Time (s)","line":["Reading (V)"],"step":["Limit (V)"]}` to compare a reading with a limit that changes in steps. Order rows by increasing x and give all measures the same unit.
 
 Then render the same result:
 

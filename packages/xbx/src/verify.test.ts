@@ -1,7 +1,10 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 
+import { renderToStaticMarkup } from "react-dom/server";
+
 import { capture } from "./verify.ts";
 import type { ExpectedView } from "./verify.ts";
+import { StepLine, xyPlot } from "./xy.tsx";
 
 const AXIS_LEFT = 350;
 const AXIS_WIDTH = 670;
@@ -14,7 +17,7 @@ const view = (values: readonly number[]) => {
     headers: ["Area", "Price (EUR)"],
     rows: labels.map((label, i) => [label, String(values[i])]),
     numeric: [false, true],
-    chart: { labels, values, caption: "Price (EUR) by Area" },
+    chart: { kind: "bar", labels, values, caption: "Price (EUR) by Area" },
   } satisfies ExpectedView;
 };
 
@@ -67,7 +70,7 @@ const page = ({ headers, rows, numeric, chart }: ExpectedView, graph = "") => {
 
   const body = rows.map((row) => {
     const cells = row.map((cell, i) =>
-      chart !== undefined && i === 0
+      chart?.kind === "bar" && i === 0
         ? `<th scope="row">${cell}</th>`
         : `<td${style(i)}>${cell}</td>`
     );
@@ -269,5 +272,93 @@ await capture("", { headers: [], rows: [], numeric: [] });`,
   test("is an error", () => {
     expect(result.success).toBe(false);
     expect(result.stderr).toContain("Failed to spawn Chrome");
+  });
+});
+
+describe("quantitative lines and steps", () => {
+  const headers = ["Time (s)", "Reading (V)", "Limit (V)"];
+
+  const rows = [
+    ["0", "9", "10"],
+    ["1", "11", "12"],
+    ["4", "13", "12"],
+  ];
+
+  const chart = xyPlot(headers, rows, false, 1);
+  const expected = { headers, rows, numeric: [true, true, true], chart };
+  const html = page(expected, renderToStaticMarkup(StepLine({ chart })));
+
+  test("the plotted points and both ends of a step agree with the axes", async () => {
+    const proof = await capture(html, expected);
+    expect(proof.minimumWidth).toBeLessThanOrEqual(600);
+  });
+
+  test.each([
+    [
+      "displaced vertices",
+      'data-plot=""',
+      'data-plot="" transform="translate(1 0)"',
+      "vertices",
+    ],
+    [
+      "a sloped step",
+      /(?<start>points="[\d.]+,[\d.]+ )(?<x>[\d.]+),[\d.]+ \k<x>,/gu,
+      "$<start>$<x>,100 $<x>,",
+      "step jumps",
+    ],
+    ["an incorrect y range", ">14</text>", ">16</text>", "axis range"],
+    [
+      "color alone",
+      'stroke-dasharray="9 4"',
+      'stroke-dasharray="none"',
+      "distinct stroke patterns",
+    ],
+    ["a missing series name", 'data-key=""', "", "missing XY series or labels"],
+    [
+      "overlapping series names",
+      "translate(332,14)",
+      "translate(20,14)",
+      "labels overlap",
+    ],
+    [
+      "a faint line",
+      'data-plot=""',
+      'data-plot="" stroke-opacity="0.1"',
+      "series line contrast",
+    ],
+    [
+      "a displaced x axis",
+      'data-axis="x"',
+      'data-axis="x" transform="translate(0 -150)"',
+      "XY axes or labels",
+    ],
+    [
+      "a displaced y axis",
+      'data-axis="y"',
+      'data-axis="y" transform="translate(180 0)"',
+      "XY axes or labels",
+    ],
+    [
+      "a zero-width axis",
+      'data-axis="x"',
+      'data-axis="x" stroke-width="0"',
+      "XY axes or labels",
+    ],
+    [
+      "shifted tick marks",
+      'data-axis="tick" y2="5"',
+      'data-axis="tick" x1="40" x2="40" y2="5"',
+      "invalid x axis range or tick positions",
+    ],
+    [
+      "a dark-on-dark stroke",
+      'data-series="0"',
+      'data-series="0" style="stroke:#14181e"',
+      "dark.svg series line contrast",
+    ],
+  ] as const)("rejects %s", async (_, from, to, message) => {
+    const changed = html.replaceAll(from, to);
+    expect(changed).not.toBe(html);
+    await expect(capture(changed, expected)).rejects.toThrow(message);
   });
 });
