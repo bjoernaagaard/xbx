@@ -151,7 +151,7 @@ Cells can contain strings, numbers, booleans or `null`. Use strings for IDs such
 | --- | --- |
 | Empty input | Check whether the query succeeded. `[]` means no rows. An empty stream isn't JSON. |
 | SHA-256 mismatch | Reuse the saved result. Even adding a newline changes the fingerprint. If you changed the data, inspect it again and update the view. |
-| Labels overlap or are cut off | Shorten the labels in your query. A bar chart has room for about 55 characters per label. Otherwise use a table. |
+| Labels overlap or are cut off | Shorten the labels in your query. A bar chart has room for about 60 characters per label. Otherwise use a table. |
 | A bar is too short to see | Use a table. If the page exceeds 16,384 pixels in height, narrow the query. |
 | A file already exists | Choose a new `--outdir`. xbx won't replace any of the four files. |
 

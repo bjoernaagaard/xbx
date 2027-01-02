@@ -16,11 +16,11 @@ import { themes } from "./svg.ts";
 import { capture, measureLabels } from "./verify.ts";
 import type { ExpectedView, LabelWidths } from "./verify.ts";
 
-const CHART_WIDTH = 608;
+const CHART_WIDTH = 660;
 const LABEL_PX = 14;
 const LABEL_GAP = 10;
-const END_MARGIN = 48;
 const MIN_PLOT_WIDTH = 150;
+const SHORTER_IN_SCIENTIFIC = 10_000;
 
 // Upstream: D3 rounds tick steps to 1, 2 or 5 and can draw √2.5 times the requested intervals. https://github.com/d3/d3-array/blob/main/src/ticks.js
 const MAX_INTERVALS_PER_TICK = Math.sqrt(2.5);
@@ -44,7 +44,7 @@ const scientific = new Intl.NumberFormat("en", {
   maximumSignificantDigits: 6,
 });
 
-const tickLabel = (value: number) => {
+const tickFormatter = (crowded: boolean) => (value: number) => {
   if (value === 0) {
     return "0";
   }
@@ -52,7 +52,7 @@ const tickLabel = (value: number) => {
   const magnitude = Math.abs(value);
 
   return (
-    magnitude < 0.0001 || magnitude >= 1e9 ? scientific : ordinary
+    crowded || magnitude < 0.0001 || magnitude >= 1e9 ? scientific : ordinary
   ).format(value);
 };
 
@@ -60,25 +60,33 @@ const chartLayout = (
   values: readonly number[],
   { category, value }: LabelWidths
 ) => {
+  const low = Math.min(0, ...values);
+  const high = Math.max(0, ...values);
+  const tickWidth = value + LABEL_GAP;
+  const endMargin = Math.ceil(tickWidth / 2);
+
   const categoryWidth = Math.min(
-    Math.max(category + LABEL_GAP, END_MARGIN),
-    CHART_WIDTH - END_MARGIN - MIN_PLOT_WIDTH
+    Math.max(category + LABEL_GAP, endMargin),
+    CHART_WIDTH - endMargin - MIN_PLOT_WIDTH
   );
 
-  const plotWidth = CHART_WIDTH - END_MARGIN - categoryWidth;
-  const fitting = plotWidth / (value + LABEL_GAP) / MAX_INTERVALS_PER_TICK;
-  const crossesZero = Math.min(...values) < 0 && Math.max(...values) > 0;
-  const fewest = crossesZero ? 3 : 2;
+  const plotWidth = CHART_WIDTH - endMargin - categoryWidth;
+  const fitting = Math.floor(plotWidth / tickWidth / MAX_INTERVALS_PER_TICK);
+  const fewest = low < 0 && high > 0 ? 3 : 2;
 
   return {
     categoryWidth,
-    tickNumber: Math.min(Math.max(Math.floor(fitting), fewest), 5),
+    endMargin,
+    tickNumber: Math.min(Math.max(fitting, fewest), 5),
+    valueFormatter: tickFormatter(
+      fitting < fewest && Math.max(-low, high) >= SHORTER_IN_SCIENTIFIC
+    ),
   };
 };
 
 const Comparison = ({
   chart,
-  layout: { categoryWidth, tickNumber },
+  layout: { categoryWidth, endMargin, tickNumber, valueFormatter },
 }: {
   chart: NonNullable<ExpectedView["chart"]>;
   layout: ReturnType<typeof chartLayout>;
@@ -96,14 +104,14 @@ const Comparison = ({
         disableKeyboardNavigation
         hideLegend
         series={[{ data: [...chart.values], color: themes.light.accent }]}
-        margin={{ left: 0, right: END_MARGIN }}
+        margin={{ left: 0, right: endMargin }}
         xAxis={[
           {
             scaleType: "linear",
             domainLimit: "strict",
             tickNumber,
             tickLabelStyle: { fontSize: LABEL_PX },
-            valueFormatter: tickLabel,
+            valueFormatter,
           },
         ]}
         yAxis={[

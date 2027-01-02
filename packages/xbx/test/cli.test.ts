@@ -143,6 +143,15 @@ const longLabels = signed
   .replace('"A"', '"N-1 secure redispatch, one line opened"')
   .replace("39.3", "876543210");
 
+const crowdedTicks = signed
+  .replace('"A"', '"Average hourly sales in the preceding month"')
+  .replace("-20.0700000000000002", "-400000000")
+  .replace("39.3", "400000000");
+
+const shortBar = signed
+  .replace("-20.0700000000000002", "1")
+  .replace("39.3", "350");
+
 const records = `[{"id":"001","n":459960530011025223,"label":"<script>break()</script>","private":"secret"},{"id":"002","n":3733.08823529411756,"label":null,"private":"secret"}]`;
 
 const runCommands = async () => {
@@ -193,6 +202,8 @@ const runCommands = async () => {
         },
       }
     ),
+    crowdedTicks: await render(crowdedTicks, bars),
+    shortBar: await render(shortBar, bars),
     extreme: await render(
       signed.replace("-20.0700000000000002", "-9e15").replace("39.3", "-3e15"),
       bars
@@ -331,8 +342,17 @@ test("both SVGs open independently with the same signed chart, caption and label
   expect(light.bar).not.toBe(dark.bar);
 });
 
-test("long labels, ticks and captions stay readable in a 600px column", () => {
-  for (const run of [runs.chart, runs.longLabels]) {
+test("long labels, crowded ticks and short bars stay readable in a 600px column", async () => {
+  expect(await delivered(crowdedTicks, runs.crowdedTicks)).toContain(
+    ">-2E8</tspan>"
+  );
+
+  for (const run of [
+    runs.chart,
+    runs.longLabels,
+    runs.crowdedTicks,
+    runs.shortBar,
+  ]) {
     const { minimumWidth, checks } = artifact(success(run));
     expect(minimumWidth).toBeLessThanOrEqual(600);
     expect(checks.join(" ")).toContain(`at least ${minimumWidth}px wide`);
