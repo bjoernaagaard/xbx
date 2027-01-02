@@ -74,7 +74,7 @@ const render = Command.make(
     ),
     outdir: Flag.Directory("outdir").pipe(
       Flag.withDescription(
-        "Destination for index.html and index.png. Existing files are not replaced."
+        "Destination for index.html, index.png, light.svg and dark.svg. Existing files are not replaced."
       )
     ),
   },
@@ -130,7 +130,7 @@ const render = Command.make(
     })
 ).pipe(
   Command.withDescription(
-    "Render a view file against the same JSON bytes on stdin. Write checked HTML and PNG to --outdir."
+    "Render a view file against the same JSON bytes on stdin. Write checked HTML, PNG and light/dark SVGs to --outdir."
   )
 );
 

@@ -64,9 +64,10 @@ const report = Schema.decodeSync(
 const render = async (
   input: string,
   element: Schema.Json,
-  sha256 = Bun.SHA256.hash(input, "hex")
+  sha256 = Bun.SHA256.hash(input, "hex"),
+  destination?: string
 ) => {
-  const dir = await mkdtemp(path.join(work, "capture-"));
+  const dir = destination ?? (await mkdtemp(path.join(work, "capture-")));
   const view = path.join(dir, "view.json");
   await Bun.write(view, JSON.stringify({ sha256, element }));
   const output = invoke(["render", view, `--outdir=${dir}`], input);
@@ -74,7 +75,7 @@ const render = async (
   return {
     ...output,
     files: await Promise.all(
-      ["index.html", "index.png"].map(
+      ["index.html", "index.png", "light.svg", "dark.svg"].map(
         async (name) => await Bun.file(path.join(dir, name)).exists()
       )
     ),
@@ -86,6 +87,9 @@ const artifact = Schema.decodeSync(
     Schema.Struct({
       html: Schema.String,
       png: Schema.String,
+      svg: Schema.Struct({ light: Schema.String, dark: Schema.String }),
+      checks: Schema.Array(Schema.String),
+      minimumWidth: Schema.Int,
       viewport: Schema.Struct({ width: Schema.Int, height: Schema.Int }),
       sha256: Schema.String,
       unverified: Schema.Array(Schema.String),
@@ -133,11 +137,32 @@ const multiline = signed
   .replace('"B"', '"Copenhagen\\nDenmark"');
 
 const zeros = signed.replace("-20.0700000000000002", "-0").replace("39.3", "0");
+
+const longLabels = signed
+  .replaceAll('"price"', `"price ${"averaged over all hours ".repeat(4)}"`)
+  .replace('"A"', '"N-1 secure redispatch, one line opened"')
+  .replace("39.3", "876543210");
+
+const crowdedTicks = signed
+  .replace('"A"', '"Average hourly sales in the preceding month"')
+  .replace("-20.0700000000000002", "-400000000")
+  .replace("39.3", "400000000");
+
+const unbrokenName =
+  "mean_absolute_percentage_error_relative_to_baseline_estimate";
+
+const shortBar = signed
+  .replace("-20.0700000000000002", "1")
+  .replace("39.3", "350");
+
 const records = `[{"id":"001","n":459960530011025223,"label":"<script>break()</script>","private":"secret"},{"id":"002","n":3733.08823529411756,"label":null,"private":"secret"}]`;
 
 const runCommands = async () => {
   const inspection = inspect(signed);
   const { sha256 } = report(inspection.stdout);
+  const dir = await mkdtemp(path.join(work, "existing-"));
+  const existing = path.join(dir, "dark.svg");
+  await Bun.write(existing, "keep");
 
   return {
     help: invoke(["-h"]),
@@ -166,8 +191,26 @@ const runCommands = async () => {
     clipped: await render(signed.replace('"B"', `"${"W".repeat(90)}"`), bars),
     invisible: await render(signed.replace("39.3", "0.0000001"), bars),
     chart: await render(signed, bars, sha256),
+    collision: await render(signed, bars, sha256, dir),
+    existing,
     multiline: await render(multiline, bars),
     zeros: await render(zeros, bars),
+    longLabels: await render(
+      longLabels.replace("-20.0700000000000002", "4e8"),
+      {
+        ...bars,
+        props: {
+          ...bars.props,
+          measure: `price ${"averaged over all hours ".repeat(4)}`,
+        },
+      }
+    ),
+    crowdedTicks: await render(crowdedTicks, bars),
+    shortBar: await render(shortBar, bars),
+    unbrokenCaption: await render(
+      signed.replaceAll('"price"', `"${unbrokenName}"`),
+      { ...bars, props: { ...bars.props, measure: unbrokenName } }
+    ),
     extreme: await render(
       signed.replace("-20.0700000000000002", "-9e15").replace("39.3", "-3e15"),
       bars
@@ -237,7 +280,7 @@ test("a proposal selects fields only, never expressions, data or layout", () => 
 
   for (const output of [...runs.forbidden, runs.mixed, runs.duplicate]) {
     fails(output);
-    expect(output.files).toEqual([false, false]);
+    expect(output.files).toEqual([false, false, false, false]);
   }
 });
 
@@ -249,6 +292,103 @@ test("signed and all-zero charts have visible units and preserve exact source de
   expect(html).not.toContain("not for display");
   await delivered(zeros, runs.zeros);
   success(runs.extreme);
+});
+
+test("both SVGs open independently with the same signed chart, caption and labels", async () => {
+  const { svg, checks } = artifact(success(runs.chart));
+  expect(checks.join(" ")).toContain("WCAG 2.2");
+
+  await using view = new Bun.WebView({
+    backend: { type: "chrome", url: false },
+    width: 1100,
+    height: 800,
+  });
+
+  const read = async (file: string) => {
+    await view.navigate(Bun.pathToFileURL(file).href);
+
+    return await view.evaluate<{
+      paper: string;
+      ink: string;
+      bar: string;
+      labels: string[];
+      widths: number[];
+      title: string;
+      external: boolean;
+    }>(`(() => {
+      const root = document.documentElement;
+      const bars = [...root.querySelectorAll(".MuiBarChart-element")];
+      return {
+        paper: getComputedStyle(root.querySelector(":scope > rect")).fill,
+        ink: getComputedStyle(root.querySelector("text")).fill,
+        bar: getComputedStyle(bars[0]).fill,
+        labels: [...root.querySelectorAll("text")].map(node => node.textContent),
+        widths: bars.map(node => node.getBoundingClientRect().width),
+        title: root.querySelector("title").textContent,
+        external: Boolean(root.querySelector("script, foreignObject, image, [href]")),
+      };
+    })()`);
+  };
+
+  const light = await read(svg.light);
+  const dark = await read(svg.dark);
+  expect(light.title).toBe("price (EUR) by area");
+
+  for (const label of ["A", "B", "C", light.title]) {
+    expect(light.labels).toContain(label);
+  }
+
+  expect(light.widths).toHaveLength(3);
+  expect(light.widths[1]).toBe(0);
+  expect(light.external).toBe(false);
+  expect(dark.external).toBe(false);
+  expect(dark.labels).toEqual(light.labels);
+  expect(dark.widths).toEqual(light.widths);
+  expect(light.paper).not.toBe(dark.paper);
+  expect(light.ink).not.toBe(dark.ink);
+  expect(light.bar).not.toBe(dark.bar);
+});
+
+test("long labels, unbroken captions, crowded ticks and short bars stay readable in a 600px column", async () => {
+  expect(await delivered(crowdedTicks, runs.crowdedTicks)).toContain(
+    ">-2E8</tspan>"
+  );
+
+  for (const run of [
+    runs.chart,
+    runs.longLabels,
+    runs.crowdedTicks,
+    runs.shortBar,
+    runs.unbrokenCaption,
+  ]) {
+    const { minimumWidth, checks } = artifact(success(run));
+    expect(minimumWidth).toBeLessThanOrEqual(600);
+    expect(checks.join(" ")).toContain(`at least ${minimumWidth}px wide`);
+  }
+});
+
+test("a caption without spaces wraps in both SVGs without losing text", async () => {
+  const { svg } = artifact(success(runs.unbrokenCaption));
+
+  const images = await Promise.all(
+    Object.values(svg).map(async (file) => await Bun.file(file).text())
+  );
+
+  for (const xml of images) {
+    const lines = Array.from(
+      xml.matchAll(/<text [^>]*font-weight="650"[^>]*>(?<line>[^<]*)/gu),
+      (match) => match.groups?.["line"]
+    );
+
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.join("")).toBe(`${unbrokenName} (EUR) by area`);
+  }
+});
+
+test("an existing dark SVG survives a failed render without partial siblings", async () => {
+  fails(runs.collision);
+  expect(runs.collision.files).toEqual([false, false, false, true]);
+  expect(await Bun.file(runs.existing).text()).toBe("keep");
 });
 
 test("one line per chart label, original line breaks in table cells", async () => {
@@ -274,11 +414,24 @@ test("tables preserve identifiers, raw numbers, nulls and text without exposing 
 
   expect(html).not.toContain("secret");
   expect(html).not.toContain("<svg");
+  const { svg } = artifact(success(runs.table));
+
+  const images = await Promise.all(
+    Object.values(svg).map(async (file) => await Bun.file(file).text())
+  );
+
+  for (const xml of images) {
+    expect(xml).toContain("459960530011025223");
+    expect(xml).toContain("&lt;script&gt;");
+    expect(xml).toContain(">NULL</text>");
+    expect(xml).not.toContain("<script");
+    expect(xml).not.toContain("secret");
+  }
 });
 
 test("clipped labels and invisible nonzero bars cannot produce certified output", () => {
   for (const output of [runs.clipped, runs.invisible]) {
     fails(output);
-    expect(output.files).toEqual([false, false]);
+    expect(output.files).toEqual([false, false, false, false]);
   }
 });

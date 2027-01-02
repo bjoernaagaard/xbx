@@ -1,4 +1,4 @@
-import { mkdir, writeFile, unlink } from "node:fs/promises";
+import { mkdir, open, unlink } from "node:fs/promises";
 import path from "node:path";
 
 import { nestedToFlat } from "@json-render/core";
@@ -9,17 +9,29 @@ import { ChartsReferenceLine } from "@mui/x-charts/ChartsReferenceLine";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { ViewCatalog, ViewElement } from "./catalog.ts";
+import { MIN_TEXT_PX } from "./legibility.ts";
 import { axisLabel, cellText } from "./result.ts";
 import type { QueryResult } from "./result.ts";
-import { capture } from "./verify.ts";
-import type { ExpectedView } from "./verify.ts";
+import { themes } from "./svg.ts";
+import { capture, measureLabels } from "./verify.ts";
+import type { ExpectedView, LabelWidths } from "./verify.ts";
+
+const CHART_WIDTH = 660;
+const LABEL_PX = 14;
+const LABEL_GAP = 10;
+const MIN_PLOT_WIDTH = 150;
+const SHORTER_IN_SCIENTIFIC = 10_000;
+
+// Upstream: D3 rounds tick steps to 1, 2 or 5 and can draw √2.5 times the requested intervals. https://github.com/d3/d3-array/blob/main/src/ticks.js
+const MAX_INTERVALS_PER_TICK = Math.sqrt(2.5);
 
 const styles = `
-body{margin:0 auto;padding:24px;max-width:1050px;background:white;color:#192637;font:16px/1.45 system-ui,sans-serif}
-figure{margin:0}
+body{margin:0 auto;padding:24px;max-width:1050px;background:${themes.light.paper};color:${themes.light.ink};font:16px/1.45 system-ui,sans-serif}
+figure{margin:0 auto;width:${CHART_WIDTH}px}
 figcaption,caption{font-size:21px;font-weight:650;line-height:1.35;text-align:left;padding-bottom:12px;white-space:pre-wrap}
+figcaption{overflow-wrap:anywhere}
 table{border-collapse:collapse;min-width:50%;margin:12px auto 0}
-th,td{font-weight:400;text-align:left;padding:7px 14px;border-bottom:1px solid #dfe5eb;white-space:pre-wrap}
+th,td{font-weight:400;text-align:left;padding:7px 14px;border-bottom:1px solid ${themes.light.rule};white-space:pre-wrap}
 thead th{background:#edf3f7;font-weight:600}
 .numeric{text-align:right;font-variant-numeric:tabular-nums}
 em{font-size:0.88em;color:#566578}
@@ -33,7 +45,7 @@ const scientific = new Intl.NumberFormat("en", {
   maximumSignificantDigits: 6,
 });
 
-const tickLabel = (value: number) => {
+const tickFormatter = (crowded: boolean) => (value: number) => {
   if (value === 0) {
     return "0";
   }
@@ -41,42 +53,74 @@ const tickLabel = (value: number) => {
   const magnitude = Math.abs(value);
 
   return (
-    magnitude < 0.0001 || magnitude >= 1e9 ? scientific : ordinary
+    crowded || magnitude < 0.0001 || magnitude >= 1e9 ? scientific : ordinary
   ).format(value);
+};
+
+const chartLayout = (
+  values: readonly number[],
+  { category, value }: LabelWidths
+) => {
+  const low = Math.min(0, ...values);
+  const high = Math.max(0, ...values);
+  const tickWidth = value + LABEL_GAP;
+  const endMargin = Math.ceil(tickWidth / 2);
+
+  const categoryWidth = Math.min(
+    Math.max(category + LABEL_GAP, endMargin),
+    CHART_WIDTH - endMargin - MIN_PLOT_WIDTH
+  );
+
+  const plotWidth = CHART_WIDTH - endMargin - categoryWidth;
+  const fitting = Math.floor(plotWidth / tickWidth / MAX_INTERVALS_PER_TICK);
+  const fewest = low < 0 && high > 0 ? 3 : 2;
+
+  return {
+    categoryWidth,
+    endMargin,
+    tickNumber: Math.min(Math.max(fitting, fewest), 5),
+    valueFormatter: tickFormatter(
+      fitting < fewest && Math.max(-low, high) >= SHORTER_IN_SCIENTIFIC
+    ),
+  };
 };
 
 const Comparison = ({
   chart,
+  layout: { categoryWidth, endMargin, tickNumber, valueFormatter },
 }: {
   chart: NonNullable<ExpectedView["chart"]>;
+  layout: ReturnType<typeof chartLayout>;
 }) => (
   <figure>
     <figcaption id="caption">{chart.caption}</figcaption>
     <div role="img" aria-labelledby="caption">
       <BarChart
         id="bars"
-        width={1050}
+        width={CHART_WIDTH}
         height={chart.labels.length * 32 + 55}
         layout="horizontal"
         renderer="svg-single"
         skipAnimation
         disableKeyboardNavigation
         hideLegend
-        series={[{ data: [...chart.values], color: "#246795" }]}
-        margin={{ right: 48 }}
+        series={[{ data: [...chart.values], color: themes.light.accent }]}
+        margin={{ left: 0, right: endMargin }}
         xAxis={[
           {
             scaleType: "linear",
             domainLimit: "strict",
-            tickNumber: 5,
-            valueFormatter: tickLabel,
+            tickNumber,
+            tickLabelStyle: { fontSize: LABEL_PX },
+            valueFormatter,
           },
         ]}
         yAxis={[
           {
             scaleType: "band",
             data: [...chart.labels],
-            width: 350,
+            width: categoryWidth,
+            tickLabelStyle: { fontSize: LABEL_PX },
             tickLabelInterval: () => true,
           },
         ]}
@@ -189,7 +233,8 @@ const Table = ({
 const documentFor = (
   result: QueryResult,
   catalog: ViewCatalog,
-  element: ViewElement
+  element: ViewElement,
+  labelWidths: LabelWidths
 ) => {
   let expected: ExpectedView | undefined;
 
@@ -211,7 +256,10 @@ const documentFor = (
 
       return (
         <>
-          <Comparison chart={chart} />
+          <Comparison
+            chart={chart}
+            layout={chartLayout(chart.values, labelWidths)}
+          />
           <Table data={data} comparison />
         </>
       );
@@ -258,35 +306,73 @@ export const renderView = async (
   element: ViewElement,
   outdir: string
 ) => {
-  const { html, expected } = documentFor(result, catalog, element);
+  const draft = documentFor(result, catalog, element, {
+    category: 0,
+    value: 0,
+  });
+
+  const { html, expected } =
+    draft.expected.chart === undefined
+      ? draft
+      : documentFor(result, catalog, element, await measureLabels(draft.html));
+
   const proof = await capture(html, expected);
 
   const paths = {
     html: path.resolve(outdir, "index.html"),
     png: path.resolve(outdir, "index.png"),
+    svg: {
+      light: path.resolve(outdir, "light.svg"),
+      dark: path.resolve(outdir, "dark.svg"),
+    },
   };
 
   await mkdir(outdir, { recursive: true });
-  await writeFile(paths.html, html, { flag: "wx" });
 
-  try {
-    await writeFile(paths.png, new Uint8Array(await proof.png.arrayBuffer()), {
-      flag: "wx",
-    });
-  } catch (error) {
-    await unlink(paths.html);
-    throw error;
+  const files = [
+    [paths.html, html],
+    [paths.png, new Uint8Array(await proof.png.arrayBuffer())],
+    [paths.svg.light, proof.svg.light],
+    [paths.svg.dark, proof.svg.dark],
+  ] as const;
+
+  const created: string[] = [];
+
+  const written = await Promise.allSettled(
+    files.map(async ([file, content]) => {
+      await using handle = await open(file, "wx");
+      created.push(file);
+      await handle.writeFile(content);
+    })
+  );
+
+  const failure = written.find((write) => write.status === "rejected");
+
+  if (failure) {
+    await Promise.all(
+      created.map(async (file) => {
+        await unlink(file);
+      })
+    );
+    throw failure.reason;
   }
 
   return {
     ...paths,
+    minimumWidth: proof.minimumWidth,
     viewport: { width: proof.width, height: proof.height },
     checks: [
       "table text and alignment",
       "page fit",
+      "WCAG 2.2 text contrast (page, light.svg, dark.svg)",
+      `SVG text at least ${MIN_TEXT_PX}px when shown at least ${proof.minimumWidth}px wide`,
       ...(expected.chart === undefined
         ? []
-        : ["chart caption and labels", "bar geometry"]),
+        : [
+            "chart caption and labels",
+            "bar geometry",
+            "bar and axis contrast",
+          ]),
     ],
     unverified: [
       "upstream completeness and field semantics",
@@ -295,8 +381,8 @@ export const renderView = async (
             "No unit field bound. Confirm that the measure uses comparable units.",
           ]
         : []),
-      "contrast and accessibility compliance",
-      "readability outside the captured viewport",
+      "overall accessibility compliance",
+      `readability of SVGs shown narrower than ${proof.minimumWidth}px`,
     ],
   };
 };
