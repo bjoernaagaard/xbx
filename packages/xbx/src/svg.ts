@@ -217,6 +217,22 @@ const standalone = (
   return { light: paint(palettes.light), dark: paint(palettes.dark) };
 };
 
+const replaceDocument = (xml: string) => {
+  const parsed = new DOMParser().parseFromString(xml, "image/svg+xml");
+
+  if (parsed.querySelector("parsererror")) {
+    throw new Error("Invalid standalone SVG.");
+  }
+
+  document.documentElement.replaceWith(parsed.documentElement);
+};
+
+export const openSvg = async (view: Bun.WebView, xml: string) => {
+  await view.evaluate(
+    `(${replaceDocument.toString()})(${JSON.stringify(xml)})`
+  );
+};
+
 export const exportSvg = async (view: Bun.WebView, chart: boolean) => {
   const args = [await textLines(view, chart), selectors, themes];
 

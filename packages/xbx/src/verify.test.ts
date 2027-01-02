@@ -145,6 +145,29 @@ describe("WCAG 2.2 contrast", () => {
   });
 });
 
+describe("text size in a documentation column", () => {
+  test("rejects a chart with one label below 12px at 600px", async () => {
+    await expect(
+      broken("<tspan>Area 1", '<tspan font-size="12">Area 1')
+    ).rejects.toThrow(
+      /light\.svg text falls below 12px.*dark\.svg text falls/u
+    );
+  });
+
+  test("reports the width a table needs without rejecting it", async () => {
+    const headers = Array.from({ length: 9 }, (_, i) => `Wide column ${i}`);
+
+    const wide = {
+      headers,
+      rows: [headers],
+      numeric: headers.map(() => false),
+    };
+
+    const proof = await capture(page(wide), wide);
+    expect(proof.minimumWidth).toBeGreaterThan(600);
+  });
+});
+
 describe("rejected charts", () => {
   test.each([
     ["a shortened bar", 'width="479"', 'width="470"', "bars do not match"],

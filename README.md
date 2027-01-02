@@ -82,7 +82,9 @@ bun xbx render out/view.json --outdir out/report < out/result.json
 
 Open the `png` and `html` paths in the response for the full report. For a standalone figure, use `svg.light` (`light.svg`) or `svg.dark` (`dark.svg`). Both SVGs have an opaque background and need no scripts or external styles. `BarComparison` exports the caption and plot; the exact values remain in the report table. `DataTable` exports the selected columns and rows.
 
-Read `checks` and `unverified` before sharing. xbx checks table text, numeric alignment and page fit. For bars it also checks the caption, labels, zero line, direction and length. On the page and in each SVG, xbx checks [WCAG 2.2 text contrast](https://www.w3.org/TR/WCAG22/#contrast-minimum) against the background (4.5:1, or 3:1 for large text) and [non-text contrast](https://www.w3.org/TR/WCAG22/#non-text-contrast) for bars, axes and the zero line (3:1). Check readability at the final display size and provide alternative text. These checks do not establish full accessibility compliance.
+Read `checks` and `unverified` before sharing. xbx checks table text, numeric alignment and page fit. For bars it also checks the caption, labels, zero line, direction and length. On the page and in each SVG, xbx checks [WCAG 2.2 text contrast](https://www.w3.org/TR/WCAG22/#contrast-minimum) against the background (4.5:1, or 3:1 for large text) and [non-text contrast](https://www.w3.org/TR/WCAG22/#non-text-contrast) for bars, axes and the zero line (3:1). Provide alternative text. These checks do not establish full accessibility compliance.
+
+When a page scales an SVG down to fit a column, its text shrinks too. `minimumWidth` is the narrowest width, in CSS pixels, at which all text in the SVGs is still at least 12 px. xbx measures the labels in Chrome and lays out every bar chart so that it stays readable in a 600 px column. A wide table may need more room: compare its `minimumWidth` with your page, and select fewer columns if it doesn't fit. WCAG sets no minimum text size. The 12 px limit is a choice made in xbx.
 
 For example, in a Sphinx page using `pydata_sphinx_theme`, let the page's theme select the image:
 
@@ -149,7 +151,8 @@ Cells can contain strings, numbers, booleans or `null`. Use strings for IDs such
 | --- | --- |
 | Empty input | Check whether the query succeeded. `[]` means no rows. An empty stream isn't JSON. |
 | SHA-256 mismatch | Reuse the saved result. Even adding a newline changes the fingerprint. If you changed the data, inspect it again and update the view. |
-| Labels overlap or a bar is too short to see | Use a table. If the page exceeds 16,384 pixels in height, narrow the query. |
+| Labels overlap or are cut off | Shorten the labels in your query. A bar chart has room for about 55 characters per label. Otherwise use a table. |
+| A bar is too short to see | Use a table. If the page exceeds 16,384 pixels in height, narrow the query. |
 | A file already exists | Choose a new `--outdir`. xbx won't replace any of the four files. |
 
 Run `bun verify` to check formatting, lint, types and all tests.

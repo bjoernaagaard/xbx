@@ -9,15 +9,25 @@ import { ChartsReferenceLine } from "@mui/x-charts/ChartsReferenceLine";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { ViewCatalog, ViewElement } from "./catalog.ts";
+import { MIN_TEXT_PX } from "./legibility.ts";
 import { axisLabel, cellText } from "./result.ts";
 import type { QueryResult } from "./result.ts";
 import { themes } from "./svg.ts";
-import { capture } from "./verify.ts";
-import type { ExpectedView } from "./verify.ts";
+import { capture, measureLabels } from "./verify.ts";
+import type { ExpectedView, LabelWidths } from "./verify.ts";
+
+const CHART_WIDTH = 608;
+const LABEL_PX = 14;
+const LABEL_GAP = 10;
+const END_MARGIN = 48;
+const MIN_PLOT_WIDTH = 150;
+
+// Upstream: D3 rounds tick steps to 1, 2 or 5 and can draw √2.5 times the requested intervals. https://github.com/d3/d3-array/blob/main/src/ticks.js
+const MAX_INTERVALS_PER_TICK = Math.sqrt(2.5);
 
 const styles = `
 body{margin:0 auto;padding:24px;max-width:1050px;background:${themes.light.paper};color:${themes.light.ink};font:16px/1.45 system-ui,sans-serif}
-figure{margin:0}
+figure{margin:0 auto;width:${CHART_WIDTH}px}
 figcaption,caption{font-size:21px;font-weight:650;line-height:1.35;text-align:left;padding-bottom:12px;white-space:pre-wrap}
 table{border-collapse:collapse;min-width:50%;margin:12px auto 0}
 th,td{font-weight:400;text-align:left;padding:7px 14px;border-bottom:1px solid ${themes.light.rule};white-space:pre-wrap}
@@ -46,17 +56,39 @@ const tickLabel = (value: number) => {
   ).format(value);
 };
 
+const chartLayout = (
+  values: readonly number[],
+  { category, value }: LabelWidths
+) => {
+  const categoryWidth = Math.min(
+    Math.max(category + LABEL_GAP, END_MARGIN),
+    CHART_WIDTH - END_MARGIN - MIN_PLOT_WIDTH
+  );
+
+  const plotWidth = CHART_WIDTH - END_MARGIN - categoryWidth;
+  const fitting = plotWidth / (value + LABEL_GAP) / MAX_INTERVALS_PER_TICK;
+  const crossesZero = Math.min(...values) < 0 && Math.max(...values) > 0;
+  const fewest = crossesZero ? 3 : 2;
+
+  return {
+    categoryWidth,
+    tickNumber: Math.min(Math.max(Math.floor(fitting), fewest), 5),
+  };
+};
+
 const Comparison = ({
   chart,
+  layout: { categoryWidth, tickNumber },
 }: {
   chart: NonNullable<ExpectedView["chart"]>;
+  layout: ReturnType<typeof chartLayout>;
 }) => (
   <figure>
     <figcaption id="caption">{chart.caption}</figcaption>
     <div role="img" aria-labelledby="caption">
       <BarChart
         id="bars"
-        width={1050}
+        width={CHART_WIDTH}
         height={chart.labels.length * 32 + 55}
         layout="horizontal"
         renderer="svg-single"
@@ -64,12 +96,13 @@ const Comparison = ({
         disableKeyboardNavigation
         hideLegend
         series={[{ data: [...chart.values], color: themes.light.accent }]}
-        margin={{ right: 48 }}
+        margin={{ left: 0, right: END_MARGIN }}
         xAxis={[
           {
             scaleType: "linear",
             domainLimit: "strict",
-            tickNumber: 5,
+            tickNumber,
+            tickLabelStyle: { fontSize: LABEL_PX },
             valueFormatter: tickLabel,
           },
         ]}
@@ -77,7 +110,8 @@ const Comparison = ({
           {
             scaleType: "band",
             data: [...chart.labels],
-            width: 350,
+            width: categoryWidth,
+            tickLabelStyle: { fontSize: LABEL_PX },
             tickLabelInterval: () => true,
           },
         ]}
@@ -190,7 +224,8 @@ const Table = ({
 const documentFor = (
   result: QueryResult,
   catalog: ViewCatalog,
-  element: ViewElement
+  element: ViewElement,
+  labelWidths: LabelWidths
 ) => {
   let expected: ExpectedView | undefined;
 
@@ -212,7 +247,10 @@ const documentFor = (
 
       return (
         <>
-          <Comparison chart={chart} />
+          <Comparison
+            chart={chart}
+            layout={chartLayout(chart.values, labelWidths)}
+          />
           <Table data={data} comparison />
         </>
       );
@@ -259,7 +297,16 @@ export const renderView = async (
   element: ViewElement,
   outdir: string
 ) => {
-  const { html, expected } = documentFor(result, catalog, element);
+  const draft = documentFor(result, catalog, element, {
+    category: 0,
+    value: 0,
+  });
+
+  const { html, expected } =
+    draft.expected.chart === undefined
+      ? draft
+      : documentFor(result, catalog, element, await measureLabels(draft.html));
+
   const proof = await capture(html, expected);
 
   const paths = {
@@ -303,11 +350,13 @@ export const renderView = async (
 
   return {
     ...paths,
+    minimumWidth: proof.minimumWidth,
     viewport: { width: proof.width, height: proof.height },
     checks: [
       "table text and alignment",
       "page fit",
       "WCAG 2.2 text contrast (page, light.svg, dark.svg)",
+      `SVG text at least ${MIN_TEXT_PX}px when shown at least ${proof.minimumWidth}px wide`,
       ...(expected.chart === undefined
         ? []
         : [
@@ -324,7 +373,7 @@ export const renderView = async (
           ]
         : []),
       "overall accessibility compliance",
-      "readability outside the captured viewport",
+      `readability of SVGs shown narrower than ${proof.minimumWidth}px`,
     ],
   };
 };

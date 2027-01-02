@@ -1,7 +1,12 @@
 import { contrastProblems } from "./contrast.ts";
+import {
+  COLUMN_WIDTH,
+  MIN_TEXT_PX,
+  minimumReadableWidth,
+} from "./legibility.ts";
 import { measure, selectors } from "./measure.ts";
 import type { Facts } from "./measure.ts";
-import { exportSvg } from "./svg.ts";
+import { exportSvg, openSvg } from "./svg.ts";
 
 export interface ExpectedView {
   headers: readonly string[];
@@ -321,6 +326,34 @@ const load = async (view: Bun.WebView, html: string) => {
   return loaded;
 };
 
+const readFacts = async (view: Bun.WebView) =>
+  await view.evaluate<Facts>(
+    `document.fonts.ready.then(() => (${measure.toString()})(${JSON.stringify(selectors)}))`
+  );
+
+const checkSvg = async (
+  view: Bun.WebView,
+  name: string,
+  xml: string,
+  chart: boolean
+) => {
+  await openSvg(view, xml);
+
+  const problems = await contrastProblems(view, name);
+  const minimumWidth = await minimumReadableWidth(view);
+
+  return {
+    minimumWidth,
+    problems: [
+      ...problems,
+      ...when(
+        chart && minimumWidth > COLUMN_WIDTH,
+        `${name} text falls below ${MIN_TEXT_PX}px in a ${COLUMN_WIDTH}px column (needs ${minimumWidth}px)`
+      ),
+    ],
+  };
+};
+
 const shoot = async (
   view: Bun.WebView,
   html: string,
@@ -342,9 +375,7 @@ const shoot = async (
 
   await view.resize(WIDTH, height);
 
-  const facts = await view.evaluate<Facts>(
-    `(${measure.toString()})(${JSON.stringify(selectors)})`
-  );
+  const facts = await readFacts(view);
 
   const problems = [
     ...when(loaded.resources > 0, "the document loads external resources"),
@@ -369,21 +400,26 @@ const shoot = async (
     );
   }
 
-  const svg = await exportSvg(view, expected.chart !== undefined);
-
-  const issues = [
-    ...(await contrastProblems(view, "light.svg", svg.light)),
-    ...(await contrastProblems(view, "dark.svg", svg.dark)),
-  ];
+  const chart = expected.chart !== undefined;
+  const svg = await exportSvg(view, chart);
+  const light = await checkSvg(view, "light.svg", svg.light, chart);
+  const dark = await checkSvg(view, "dark.svg", svg.dark, chart);
+  const issues = [...light.problems, ...dark.problems];
 
   if (issues.length > 0) {
     throw new Error(`Figure check failed: ${issues.join("; ")}.`);
   }
 
-  return { png, svg, width: size.width, height: size.height };
+  return {
+    png,
+    svg,
+    minimumWidth: Math.max(light.minimumWidth, dark.minimumWidth),
+    width: size.width,
+    height: size.height,
+  };
 };
 
-export const capture = async (html: string, expected: ExpectedView) => {
+const withChrome = async <A>(work: (view: Bun.WebView) => Promise<A>) => {
   await using view = new Bun.WebView({
     backend: { type: "chrome", url: false },
     width: WIDTH,
@@ -399,8 +435,24 @@ export const capture = async (html: string, expected: ExpectedView) => {
   }, DEADLINE_MS);
 
   try {
-    return await Promise.race([shoot(view, html, expected), expired]);
+    return await Promise.race([work(view), expired]);
   } finally {
     clearTimeout(timer);
   }
 };
+
+export const capture = async (html: string, expected: ExpectedView) =>
+  await withChrome(async (view) => await shoot(view, html, expected));
+
+const widest = (labels: readonly Mark[]) =>
+  Math.ceil(Math.max(0, ...labels.map(({ left, right }) => right - left)));
+
+export const measureLabels = async (html: string) =>
+  await withChrome(async (view) => {
+    await load(view, html);
+    const { categoryLabels, valueLabels } = await readFacts(view);
+
+    return { category: widest(categoryLabels), value: widest(valueLabels) };
+  });
+
+export type LabelWidths = Awaited<ReturnType<typeof measureLabels>>;

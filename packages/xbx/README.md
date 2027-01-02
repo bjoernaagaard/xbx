@@ -38,7 +38,7 @@ Then render the same result:
 xbx render view.json --outdir report < result.json
 ```
 
-The response lists `html` and `png` for the full report and `svg.light` and `svg.dark` for the standalone figure. Embed `report/light.svg` and `report/dark.svg` with the matching theme. Read `checks` and `unverified` before sharing the figure.
+The response lists `html` and `png` for the full report and `svg.light` and `svg.dark` for the standalone figure. Embed `report/light.svg` and `report/dark.svg` with the matching theme, at least `minimumWidth` pixels wide so that the text stays readable. Read `checks` and `unverified` before sharing the figure.
 
 See the [full guide](https://github.com/bjoernaagaard/xbx#readme) for tables, accepted input, reviewing React charts and troubleshooting.
 

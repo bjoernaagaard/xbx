@@ -89,6 +89,7 @@ const artifact = Schema.decodeSync(
       png: Schema.String,
       svg: Schema.Struct({ light: Schema.String, dark: Schema.String }),
       checks: Schema.Array(Schema.String),
+      minimumWidth: Schema.Int,
       viewport: Schema.Struct({ width: Schema.Int, height: Schema.Int }),
       sha256: Schema.String,
       unverified: Schema.Array(Schema.String),
@@ -136,6 +137,12 @@ const multiline = signed
   .replace('"B"', '"Copenhagen\\nDenmark"');
 
 const zeros = signed.replace("-20.0700000000000002", "-0").replace("39.3", "0");
+
+const longLabels = signed
+  .replaceAll('"price"', `"price ${"averaged over all hours ".repeat(4)}"`)
+  .replace('"A"', '"N-1 secure redispatch, one line opened"')
+  .replace("39.3", "876543210");
+
 const records = `[{"id":"001","n":459960530011025223,"label":"<script>break()</script>","private":"secret"},{"id":"002","n":3733.08823529411756,"label":null,"private":"secret"}]`;
 
 const runCommands = async () => {
@@ -176,6 +183,16 @@ const runCommands = async () => {
     existing,
     multiline: await render(multiline, bars),
     zeros: await render(zeros, bars),
+    longLabels: await render(
+      longLabels.replace("-20.0700000000000002", "4e8"),
+      {
+        ...bars,
+        props: {
+          ...bars.props,
+          measure: `price ${"averaged over all hours ".repeat(4)}`,
+        },
+      }
+    ),
     extreme: await render(
       signed.replace("-20.0700000000000002", "-9e15").replace("39.3", "-3e15"),
       bars
@@ -312,6 +329,14 @@ test("both SVGs open independently with the same signed chart, caption and label
   expect(light.paper).not.toBe(dark.paper);
   expect(light.ink).not.toBe(dark.ink);
   expect(light.bar).not.toBe(dark.bar);
+});
+
+test("long labels, ticks and captions stay readable in a 600px column", () => {
+  for (const run of [runs.chart, runs.longLabels]) {
+    const { minimumWidth, checks } = artifact(success(run));
+    expect(minimumWidth).toBeLessThanOrEqual(600);
+    expect(checks.join(" ")).toContain(`at least ${minimumWidth}px wide`);
+  }
 });
 
 test("an existing dark SVG survives a failed render without partial siblings", async () => {

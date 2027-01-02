@@ -1,16 +1,6 @@
 import { selectors } from "./measure.ts";
 
-const sample = (query: typeof selectors, xml?: string) => {
-  if (xml !== undefined) {
-    const parsed = new DOMParser().parseFromString(xml, "image/svg+xml");
-
-    if (parsed.querySelector("parsererror")) {
-      throw new Error("Invalid standalone SVG.");
-    }
-
-    document.documentElement.replaceWith(parsed.documentElement);
-  }
-
+const sample = (query: typeof selectors) => {
   const root = document.documentElement;
   const paper = root.querySelector(":scope > rect");
   const canvas = paper ? getComputedStyle(paper).fill : "white";
@@ -115,13 +105,9 @@ const contrast = ({
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 };
 
-export const contrastProblems = async (
-  view: Bun.WebView,
-  name: string,
-  xml?: string
-) => {
+export const contrastProblems = async (view: Bun.WebView, name: string) => {
   const paints = await view.evaluate<ReturnType<typeof sample>>(
-    `(${sample.toString()})(${JSON.stringify(selectors)}, ${JSON.stringify(xml)})`
+    `(${sample.toString()})(${JSON.stringify(selectors)})`
   );
 
   return paints.flatMap((paint) => {
