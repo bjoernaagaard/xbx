@@ -429,6 +429,11 @@ export const renderView = async (
       ...(expected.chart?.kind === "xy"
         ? ["Confirm axis units and comparability of all y measures upstream."]
         : []),
+      ...(expected.chart?.kind === "xy" && expected.chart.band
+        ? [
+            "Confirm the interval type and level in the band label upstream. Check that the traces do not hide a narrow band.",
+          ]
+        : []),
       "overall accessibility compliance",
       `readability of SVGs shown narrower than ${proof.minimumWidth}px`,
     ],

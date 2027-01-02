@@ -258,7 +258,7 @@ const quantitative = (result: QueryResult, measures: string[]) => {
   return {
     props,
     description:
-      "Numeric or ISO YYYY-MM-DD date x in strictly increasing row order. Choose one to four distinct y fields in the same unit: line joins points, step holds each value until the next x. For steps only, xEnd binds contiguous interval ends. Include units in field names, e.g. Time (s), Actual (V), Target (V). Set yLabel to a quantity such as Voltage to move the shared unit from the legend to the axis. Optional band: name lower and upper measures in the same unit (lower <= upper in every row) and one legend label. Bounds are linear with line, stepped with step alone. Confirm units upstream.",
+      "Numeric or ISO YYYY-MM-DD date x in strictly increasing row order. Choose one to four distinct y fields in the same unit: line joins points, step holds each value until the next x. For steps only, xEnd binds contiguous interval ends. Include units in field names, e.g. Time (s), Actual (V), Target (V). Set yLabel to the quantity name alone (e.g. Voltage). The axis adds the shared unit and the legend omits it. Optional band: name lower and upper measures in the same unit (lower <= upper in every row) and one legend label. Bounds are linear with line, stepped with step alone. Confirm units upstream.",
     available,
   };
 };

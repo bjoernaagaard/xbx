@@ -381,6 +381,16 @@ export const StepLine = ({
             >
               {xLabel}
             </text>
+            {band && (
+              <polygon
+                data-band="plot"
+                fill={themes.light.band}
+                points={[
+                  ...points(band.upper, band.step),
+                  ...points(band.lower, band.step).toReversed(),
+                ].join(" ")}
+              />
+            )}
             <line
               data-axis="x"
               x1={left}
@@ -429,16 +439,6 @@ export const StepLine = ({
                 </text>
               </g>
             ))}
-            {band && (
-              <polygon
-                data-band="plot"
-                fill={themes.light.band}
-                points={[
-                  ...points(band.upper, band.step),
-                  ...points(band.lower, band.step).toReversed(),
-                ].join(" ")}
-              />
-            )}
             {series.map(({ values: data, step, label }, i) => (
               <polyline
                 key={label}

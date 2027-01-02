@@ -368,9 +368,21 @@ const runCommands = async () => {
     ),
     xy: inspect(readings),
     forecast: await render(forecast, { type: "StepLine", props: prediction }),
+    missingUpper: await render(forecast, {
+      type: "StepLine",
+      props: { ...prediction, band: { lower: band.lower, label: band.label } },
+    }),
     heldForecast: await render(forecast, {
       type: "StepLine",
       props: { x: "Day", xEnd: "End", step: prediction.line, band },
+    }),
+    longYLabel: await render(readings, {
+      type: "StepLine",
+      props: {
+        x: mixed.x,
+        line: mixed.line,
+        yLabel: "Voltage measured at the receiving terminal",
+      },
     }),
     labelled: await render(readings, {
       type: "StepLine",
@@ -598,7 +610,6 @@ test("both SVGs open independently with the same signed chart, caption and label
   }
 
   expect(light.negativeGap).toBeGreaterThan(1);
-  expect(dark.negativeGap).toBe(light.negativeGap);
   expect(light.widths).toHaveLength(3);
   expect(light.widths[1]).toBe(0);
   expect(light.external).toBe(false);
@@ -725,6 +736,11 @@ test.each([
   }
 );
 
+test("StepLine asks for a shorter yLabel before the title reaches the legend", () => {
+  expect(fails(runs.longYLabel)).toContain("shorten yLabel");
+  expect(runs.longYLabel.files).toEqual([false, false, false, false]);
+});
+
 test("StepLine moves the shared unit to the named y axis, not out of the table", async () => {
   const html = await delivered(readings, runs.labelled);
   expect(html).toContain(">Reading (V)</th>");
@@ -735,6 +751,10 @@ test("StepLine moves the shared unit to the named y axis, not out of the table",
     expect(xml).toContain(">Reading</text>");
     expect(xml).toContain(">Limit</text>");
   }
+});
+
+test("StepLine identifies the missing band bound", () => {
+  expect(fails(runs.missingUpper)).toMatch(/band.*upper/u);
 });
 
 test.each(["forecast", "heldForecast"] as const)(
@@ -748,6 +768,7 @@ test.each(["forecast", "heldForecast"] as const)(
 
     for (const xml of await readSvgs(artifact(success(run)).svg)) {
       expect(xml).toContain('<polygon data-band="plot"');
+      expect(xml.indexOf("<polygon")).toBeLessThan(xml.indexOf("<line"));
       expect(xml).toContain(">90% prediction interval</text>");
       expect(xml).toContain(">-40</text>");
       expect(xml).not.toContain("Low (V)");

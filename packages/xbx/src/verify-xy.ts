@@ -1,6 +1,15 @@
 import type { XYPlot } from "./xy-plot.ts";
 
-const check = ({ x, xKind, end, series, band, xLabel, yLabel }: XYPlot) => {
+const check = ({
+  x,
+  xKind,
+  end,
+  series,
+  band,
+  xLabel,
+  yLabel,
+  hasQuantity,
+}: XYPlot) => {
   const svg = document.querySelector("svg");
   const xAxis = svg?.querySelector('[data-axis="x"]');
   const yAxis = svg?.querySelector('[data-axis="y"]');
@@ -96,9 +105,11 @@ const check = ({ x, xKind, end, series, band, xLabel, yLabel }: XYPlot) => {
     near(ySeg.start.x, left) &&
     near(ySeg.stop.y, bottom);
 
+  const yTitle = svg.querySelector('[data-title="y"]');
+
   const labelsFit = () =>
     svg.querySelector('[data-title="x"]')?.textContent === xLabel &&
-    svg.querySelector('[data-title="y"]')?.textContent === yLabel &&
+    yTitle?.textContent === yLabel &&
     boxes.every(
       (box) =>
         box.width > 0 &&
@@ -108,11 +119,23 @@ const check = ({ x, xKind, end, series, band, xLabel, yLabel }: XYPlot) => {
         box.bottom <= bounds.bottom
     );
 
-  if (
-    labels.some((label) => label.getBoundingClientRect().right > bounds.right)
-  ) {
-    errors.push("shorten the series names to fit the legend");
-  }
+  const checkLabelLengths = () => {
+    if (
+      hasQuantity &&
+      yTitle &&
+      yTitle.getBoundingClientRect().height > bottom - top + tolerance
+    ) {
+      errors.push("shorten yLabel to fit the y axis including its unit");
+    }
+
+    if (
+      labels.some((label) => label.getBoundingClientRect().right > bounds.right)
+    ) {
+      errors.push("shorten the series names to fit the legend");
+    }
+  };
+
+  checkLabelLengths();
 
   if (
     !hasName() ||
