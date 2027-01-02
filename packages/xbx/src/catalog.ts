@@ -32,10 +32,17 @@ export const viewError = (error: Error) => {
 
 const distinct = (names: string[]) => new Set(names).size === names.length;
 
+const unitSuffix = /\((?<unit>(?:[^()]|\([^()]*\))+)\)$/u;
+
 export const axisUnit = (name: string) =>
-  /\((?<unit>(?:[^()]|\([^()]*\))+)\)$/u
-    .exec(visibleLabel(name))
-    ?.groups?.["unit"]?.trim() ?? "";
+  unitSuffix.exec(visibleLabel(name))?.groups?.["unit"]?.trim() ?? "";
+
+export const quantityName = (name: string) =>
+  visibleLabel(name).replace(unitSuffix, "").trim();
+
+const label = z
+  .string()
+  .refine((text) => visibleLabel(text) !== "", "Supply a nonblank label.");
 
 type CoordinateColumn =
   | {
@@ -161,6 +168,7 @@ const quantitative = (result: QueryResult, measures: string[]) => {
     .strictObject({
       x: xField,
       xEnd: xField.optional(),
+      yLabel: label.optional(),
       line: series,
       step: series,
     })
@@ -183,6 +191,15 @@ const quantitative = (result: QueryResult, measures: string[]) => {
         new Set([...line, ...step].map(axisUnit)).size <= 1,
       "Use the same unit suffix (unit) for every y measure."
     )
+    .refine(({ yLabel, line = [], step = [] }) => {
+      if (yLabel === undefined) {
+        return true;
+      }
+
+      const labels = [...line, ...step].map(quantityName);
+
+      return !labels.includes("") && distinct(labels);
+    }, "Use distinct, nonblank legend names before the unit suffix.")
     .refine(({ x, xEnd, line }) => {
       if (xEnd === undefined) {
         return true;
@@ -209,7 +226,7 @@ const quantitative = (result: QueryResult, measures: string[]) => {
   return {
     props,
     description:
-      "Numeric or ISO YYYY-MM-DD date x in strictly increasing row order. Choose one to four distinct y fields in the same unit: line joins points, step holds each value until the next x. For steps only, xEnd binds contiguous interval ends. Include units in field names, e.g. Time (s), Actual (V), Target (V). Confirm units upstream.",
+      "Numeric or ISO YYYY-MM-DD date x in strictly increasing row order. Choose one to four distinct y fields in the same unit: line joins points, step holds each value until the next x. For steps only, xEnd binds contiguous interval ends. Include units in field names, e.g. Time (s), Actual (V), Target (V). Set yLabel to a quantity such as Voltage to move the shared unit from the legend to the axis. Confirm units upstream.",
     available,
   };
 };

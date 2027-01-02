@@ -1,10 +1,9 @@
 import { scaleLinear, scaleUtc } from "d3-scale";
 import { getUnsafe as at } from "effect/Array";
 
-import { axisUnit } from "./catalog.ts";
 import { CHART_WIDTH } from "./legibility.ts";
-import { axisLabel, parseIsoDate } from "./result.ts";
 import { themes } from "./svg.ts";
+import type { XYPlot } from "./xy-plot.ts";
 
 const patterns = ["none", "9 4", "2 3", "10 3 2 3"];
 
@@ -93,36 +92,6 @@ const dateFormatter = (ticks: readonly Date[]) => {
   return (date: Date) => date.toISOString().slice(0, 10);
 };
 
-const intervalLabel = (start: string, stop: string) => {
-  const a = axisLabel(start);
-  const b = axisLabel(stop);
-
-  const left =
-    /^(?<base>.+?)\s+(?:from|start)(?<unit>\s*\((?:[^()]|\([^()]*\))+\))?$/iu.exec(
-      a
-    );
-
-  const right =
-    /^(?<base>.+?)\s+(?:to|end)(?<unit>\s*\((?:[^()]|\([^()]*\))+\))?$/iu.exec(
-      b
-    );
-
-  const base = left?.groups?.["base"];
-  const other = right?.groups?.["base"];
-  const unit = left?.groups?.["unit"]?.trim() ?? "";
-
-  if (
-    base !== undefined &&
-    other !== undefined &&
-    base.toLowerCase() === other.toLowerCase() &&
-    unit === (right?.groups?.["unit"]?.trim() ?? "")
-  ) {
-    return unit === "" ? base : `${base} ${unit}`;
-  }
-
-  return `${a} – ${b}`;
-};
-
 export interface XYWidths {
   series: number;
   xTick: number;
@@ -131,51 +100,6 @@ export interface XYWidths {
 }
 
 const DEFAULT_WIDTHS: XYWidths = { series: 0, xTick: 0, yTick: 0, yTitle: 0 };
-
-export const xyPlot = (
-  headers: readonly string[],
-  rows: readonly (readonly string[])[],
-  intervals: boolean,
-  linearCount: number
-) => {
-  const numericColumn = (index: number) =>
-    rows.map((row) => Number(at(row, index)));
-
-  const firstX = at(at(rows, 0), 0);
-  const xKind = parseIsoDate(firstX) === null ? "number" : "date";
-
-  const parseX = (raw: string) =>
-    xKind === "date" ? (parseIsoDate(raw) ?? Number.NaN) : Number(raw);
-
-  const offset = intervals ? 2 : 1;
-  const fields = headers.slice(offset);
-
-  const xLabel = intervals
-    ? intervalLabel(at(headers, 0), at(headers, 1))
-    : axisLabel(at(headers, 0));
-
-  const yLabel = axisUnit(at(fields, 0)) || "Value";
-
-  const series = fields.map((field, i) => ({
-    label: axisLabel(field),
-    step: i >= linearCount,
-    values: numericColumn(i + offset),
-  }));
-
-  const lastEndRaw = intervals ? at(at(rows, rows.length - 1), 1) : undefined;
-
-  return {
-    kind: "xy" as const,
-    xKind,
-    xLabel,
-    yLabel,
-    x: rows.map((row) => parseX(at(row, 0))),
-    end: lastEndRaw === undefined ? undefined : parseX(lastEndRaw),
-    series,
-  };
-};
-
-export type XYPlot = ReturnType<typeof xyPlot>;
 
 const stroke = (index: number) => ({
   "data-series": index,
@@ -382,7 +306,7 @@ export const StepLine = ({
 
   const yTicks = vertical.ticks(6);
   const formatY = tickFormatter(yTicks, false);
-  const title = `${series.map((line) => line.label).join(", ")} by ${xLabel}`;
+  const title = `${chart.hasQuantity ? `${yLabel}: ` : ""}${series.map((line) => line.label).join(", ")} by ${xLabel}`;
 
   return (
     <figure>

@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { capture } from "./verify.ts";
 import type { ExpectedView } from "./verify.ts";
-import { StepLine, xyPlot } from "./xy.tsx";
+import { xyPlot } from "./xy-plot.ts";
+import { StepLine } from "./xy.tsx";
 
 const AXIS_LEFT = 350;
 const AXIS_WIDTH = 670;
@@ -284,7 +285,7 @@ describe("quantitative lines and steps", () => {
     ["4", "13", "12"],
   ];
 
-  const chart = xyPlot(headers, rows, false, 1);
+  const chart = xyPlot(headers, rows, { intervals: false, linearCount: 1 });
   const expected = { headers, rows, numeric: [true, true, true], chart };
   const html = page(expected, renderToStaticMarkup(StepLine({ chart })));
 

@@ -299,6 +299,7 @@ const mixedDateNumber = JSON.stringify([
 
 const invalidLines = [
   [readings, { x: mixed.x }],
+  [readings, { ...mixed, yLabel: "  \u200B" }],
   [readings, { ...mixed, step: mixed.line }],
   [readings, { ...mixed, step: ["End (s)"] }],
   [readings, { ...mixed, x: "Note" }],
@@ -344,6 +345,10 @@ const runCommands = async () => {
       { type: "StepLine", props: mixed }
     ),
     xy: inspect(readings),
+    labelled: await render(readings, {
+      type: "StepLine",
+      props: { ...mixed, yLabel: "Voltage" },
+    }),
     lines: await render(readings, { type: "StepLine", props: mixed }),
     intervals: await render(readings, { type: "StepLine", props: intervals }),
     calendarLine: await render(calendarSeries, {
@@ -688,6 +693,18 @@ test.each([
     }
   }
 );
+
+test("StepLine moves the shared unit to the named y axis, not out of the table", async () => {
+  const html = await delivered(readings, runs.labelled);
+  expect(html).toContain(">Reading (V)</th>");
+  expect(html).toContain(">Limit (V)</th>");
+
+  for (const xml of await readSvgs(artifact(success(runs.labelled)).svg)) {
+    expect(xml).toContain(">Voltage (V)</text>");
+    expect(xml).toContain(">Reading</text>");
+    expect(xml).toContain(">Limit</text>");
+  }
+});
 
 test("StepLine keeps wide starting ticks clear of the y axis and stacks long series names", async () => {
   expect(artifact(success(runs.negative)).minimumWidth).toBeLessThanOrEqual(

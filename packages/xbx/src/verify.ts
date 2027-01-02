@@ -8,7 +8,7 @@ import { measure, selectors } from "./measure.ts";
 import type { Facts } from "./measure.ts";
 import { exportSvg, openSvg } from "./svg.ts";
 import { xyProblems } from "./verify-xy.ts";
-import type { XYPlot } from "./xy.tsx";
+import type { XYPlot } from "./xy-plot.ts";
 
 export interface BarPlot {
   kind: "bar";

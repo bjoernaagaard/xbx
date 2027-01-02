@@ -85,7 +85,7 @@ const render = Command.make(
       })(view).pipe(
         Effect.mapError(() =>
           failure(
-            "Expected a view with sha256 and one literal element (type and field-name props only)."
+            "Expected a view with sha256 and one literal element (type and literal props only)."
           )
         )
       );

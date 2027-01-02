@@ -15,7 +15,8 @@ import type { QueryResult } from "./result.ts";
 import { themes } from "./svg.ts";
 import { capture, measureLabels } from "./verify.ts";
 import type { BarPlot, ExpectedView, LabelWidths } from "./verify.ts";
-import { StepLine, xyPlot } from "./xy.tsx";
+import { xyPlot } from "./xy-plot.ts";
+import { StepLine } from "./xy.tsx";
 
 const LABEL_PX = 14;
 const LABEL_GAP = 10;
@@ -265,7 +266,7 @@ const documentFor = (
         </>
       );
     },
-    StepLine: ({ props: { x, xEnd, line = [], step = [] } }) => {
+    StepLine: ({ props: { x, xEnd, yLabel, line = [], step = [] } }) => {
       const headers = [
         x,
         ...(xEnd === undefined ? [] : [xEnd]),
@@ -274,7 +275,13 @@ const documentFor = (
       ];
 
       const data = project(result, headers, false);
-      const chart = xyPlot(headers, data.rows, xEnd !== undefined, line.length);
+
+      const chart = xyPlot(headers, data.rows, {
+        intervals: xEnd !== undefined,
+        linearCount: line.length,
+        yLabel,
+      });
+
       expected = { ...data, chart };
 
       return (

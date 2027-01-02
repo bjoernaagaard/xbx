@@ -1,4 +1,4 @@
-import type { XYPlot } from "./xy.tsx";
+import type { XYPlot } from "./xy-plot.ts";
 
 const check = ({ x, xKind, end, series, xLabel, yLabel }: XYPlot) => {
   const svg = document.querySelector("svg");
