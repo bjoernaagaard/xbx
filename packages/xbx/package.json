@@ -1,7 +1,7 @@
 {
   "name": "@dynd/xbx",
   "version": "0.1.1",
-  "description": "Turn a JSON query result into a checked bar chart or table, saved as PNG and offline HTML",
+  "description": "Turn a JSON query result into a checked bar chart or table, saved as light and dark SVGs, PNG and offline HTML",
   "homepage": "https://github.com/bjoernaagaard/xbx#readme",
   "bugs": {
     "url": "https://github.com/bjoernaagaard/xbx/issues"

@@ -1,4 +1,4 @@
-import { mkdir, writeFile, unlink } from "node:fs/promises";
+import { mkdir, open, unlink } from "node:fs/promises";
 import path from "node:path";
 
 import { nestedToFlat } from "@json-render/core";
@@ -11,15 +11,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { ViewCatalog, ViewElement } from "./catalog.ts";
 import { axisLabel, cellText } from "./result.ts";
 import type { QueryResult } from "./result.ts";
+import { themes } from "./svg.ts";
 import { capture } from "./verify.ts";
 import type { ExpectedView } from "./verify.ts";
 
 const styles = `
-body{margin:0 auto;padding:24px;max-width:1050px;background:white;color:#192637;font:16px/1.45 system-ui,sans-serif}
+body{margin:0 auto;padding:24px;max-width:1050px;background:${themes.light.paper};color:${themes.light.ink};font:16px/1.45 system-ui,sans-serif}
 figure{margin:0}
 figcaption,caption{font-size:21px;font-weight:650;line-height:1.35;text-align:left;padding-bottom:12px;white-space:pre-wrap}
 table{border-collapse:collapse;min-width:50%;margin:12px auto 0}
-th,td{font-weight:400;text-align:left;padding:7px 14px;border-bottom:1px solid #dfe5eb;white-space:pre-wrap}
+th,td{font-weight:400;text-align:left;padding:7px 14px;border-bottom:1px solid ${themes.light.rule};white-space:pre-wrap}
 thead th{background:#edf3f7;font-weight:600}
 .numeric{text-align:right;font-variant-numeric:tabular-nums}
 em{font-size:0.88em;color:#566578}
@@ -62,7 +63,7 @@ const Comparison = ({
         skipAnimation
         disableKeyboardNavigation
         hideLegend
-        series={[{ data: [...chart.values], color: "#246795" }]}
+        series={[{ data: [...chart.values], color: themes.light.accent }]}
         margin={{ right: 48 }}
         xAxis={[
           {
@@ -264,18 +265,40 @@ export const renderView = async (
   const paths = {
     html: path.resolve(outdir, "index.html"),
     png: path.resolve(outdir, "index.png"),
+    svg: {
+      light: path.resolve(outdir, "light.svg"),
+      dark: path.resolve(outdir, "dark.svg"),
+    },
   };
 
   await mkdir(outdir, { recursive: true });
-  await writeFile(paths.html, html, { flag: "wx" });
 
-  try {
-    await writeFile(paths.png, new Uint8Array(await proof.png.arrayBuffer()), {
-      flag: "wx",
-    });
-  } catch (error) {
-    await unlink(paths.html);
-    throw error;
+  const files = [
+    [paths.html, html],
+    [paths.png, new Uint8Array(await proof.png.arrayBuffer())],
+    [paths.svg.light, proof.svg.light],
+    [paths.svg.dark, proof.svg.dark],
+  ] as const;
+
+  const created: string[] = [];
+
+  const written = await Promise.allSettled(
+    files.map(async ([file, content]) => {
+      await using handle = await open(file, "wx");
+      created.push(file);
+      await handle.writeFile(content);
+    })
+  );
+
+  const failure = written.find((write) => write.status === "rejected");
+
+  if (failure) {
+    await Promise.all(
+      created.map(async (file) => {
+        await unlink(file);
+      })
+    );
+    throw failure.reason;
   }
 
   return {
@@ -284,9 +307,14 @@ export const renderView = async (
     checks: [
       "table text and alignment",
       "page fit",
+      "WCAG 2.2 text contrast (page, light.svg, dark.svg)",
       ...(expected.chart === undefined
         ? []
-        : ["chart caption and labels", "bar geometry"]),
+        : [
+            "chart caption and labels",
+            "bar geometry",
+            "bar and axis contrast",
+          ]),
     ],
     unverified: [
       "upstream completeness and field semantics",
@@ -295,7 +323,7 @@ export const renderView = async (
             "No unit field bound. Confirm that the measure uses comparable units.",
           ]
         : []),
-      "contrast and accessibility compliance",
+      "overall accessibility compliance",
       "readability outside the captured viewport",
     ],
   };

@@ -1,6 +1,6 @@
 # xbx
 
-xbx turns a JSON result from a database or API into a bar chart or a table. You or your agent choose the columns. xbx reads the values from the result, checks the figure in Chrome and saves a PNG and an offline HTML page.
+xbx turns a JSON result from a database or API into a bar chart or a table. You or your agent choose the columns. xbx reads the values from the result, checks the figure in Chrome and saves light and dark SVGs, a PNG and an offline HTML page.
 
 ![Installed solar capacity in eight states. California has 4,395 MW, followed by Arizona with 1,078 MW.](https://raw.githubusercontent.com/bjoernaagaard/xbx/main/docs/solar-capacity.png)
 
@@ -38,7 +38,7 @@ Then render the same result:
 xbx render view.json --outdir report < result.json
 ```
 
-This writes `report/index.png` and `report/index.html`. Read `checks` and `unverified` in the response before you share the figure.
+The response lists `html` and `png` for the full report and `svg.light` and `svg.dark` for the standalone figure. Embed `report/light.svg` and `report/dark.svg` with the matching theme. Read `checks` and `unverified` before sharing the figure.
 
 See the [full guide](https://github.com/bjoernaagaard/xbx#readme) for tables, accepted input, reviewing React charts and troubleshooting.
 
