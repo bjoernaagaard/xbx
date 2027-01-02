@@ -33,8 +33,9 @@ export const viewError = (error: Error) => {
 const distinct = (names: string[]) => new Set(names).size === names.length;
 
 export const axisUnit = (name: string) =>
-  /\((?<unit>[^()]+)\)$/u.exec(visibleLabel(name))?.groups?.["unit"]?.trim() ??
-  "";
+  /\((?<unit>(?:[^()]|\([^()]*\))+)\)$/u
+    .exec(visibleLabel(name))
+    ?.groups?.["unit"]?.trim() ?? "";
 
 const quantitative = (result: QueryResult, measures: string[]) => {
   const coordinates = new Map(

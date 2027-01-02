@@ -186,11 +186,33 @@ const years = JSON.stringify(
   }))
 );
 
+const nestedUnits = JSON.stringify([
+  {
+    "Start (kJ/(kg K))": 0,
+    "End (W/(m2 K))": 1,
+    "Transfer (W/(m2 K))": 12,
+    "Specific heat (J/(kg K))": 4,
+  },
+  {
+    "Start (kJ/(kg K))": 1,
+    "End (W/(m2 K))": 2,
+    "Transfer (W/(m2 K))": 18,
+    "Specific heat (J/(kg K))": 5,
+  },
+]);
+
 const xyRanges = [
   [
     JSON.stringify([
       { "Time (h)": 0, "Cost (EUR/MWh)": 0 },
       { "Time (h)": 10, "Cost (EUR/MWh)": 1_000_000 },
+    ]),
+    { x: "Time (h)", line: ["Cost (EUR/MWh)"] },
+  ],
+  [
+    JSON.stringify([
+      { "Time (h)": 0, "Cost (EUR/MWh)": 0 },
+      { "Time (h)": 10, "Cost (EUR/MWh)": 10_000 },
     ]),
     { x: "Time (h)", line: ["Cost (EUR/MWh)"] },
   ],
@@ -227,6 +249,15 @@ const xyRanges = [
     ),
     { x: "Timestamp (s)", line: ["Price (EUR/MWh)"] },
   ],
+  [
+    JSON.stringify(
+      Array.from({ length: 6 }, (_, i) => ({
+        "Timestamp (s)": 1_704_067_200 + i * 0.002,
+        "Price (EUR/MWh)": 50 + i,
+      }))
+    ),
+    { x: "Timestamp (s)", line: ["Price (EUR/MWh)"] },
+  ],
 ] as const;
 
 const invalidLines = [
@@ -238,6 +269,21 @@ const invalidLines = [
   [readings.replace('"End (s)":1', '"End (s)":2'), intervals],
   [readings.replace('"End (s)":4', '"End (s)":3'), intervals],
   [readings.replace('"Limit (V)":80', '"Limit (V)":null'), mixed],
+  [
+    nestedUnits,
+    {
+      x: "Start (kJ/(kg K))",
+      line: ["Transfer (W/(m2 K))", "Specific heat (J/(kg K))"],
+    },
+  ],
+  [
+    nestedUnits,
+    {
+      x: "Start (kJ/(kg K))",
+      xEnd: "End (W/(m2 K))",
+      step: ["Transfer (W/(m2 K))"],
+    },
+  ],
 ] as const;
 
 const runCommands = async () => {
@@ -259,6 +305,10 @@ const runCommands = async () => {
     xy: inspect(readings),
     lines: await render(readings, { type: "StepLine", props: mixed }),
     intervals: await render(readings, { type: "StepLine", props: intervals }),
+    nestedUnit: await render(nestedUnits, {
+      type: "StepLine",
+      props: { x: "Start (kJ/(kg K))", line: ["Transfer (W/(m2 K))"] },
+    }),
     xyRanges: await Promise.all(
       xyRanges.map(
         async ([input, props]) =>
@@ -583,8 +633,27 @@ test("StepLine keeps wide starting ticks clear of the y axis and stacks long ser
   }
 });
 
-test("StepLine fits large, negative, fractional, tiny and timestamp ranges in a 600px column", () => {
+test("StepLine fits large, negative, fractional, tiny and timestamp ranges in a 600px column", async () => {
   for (const run of runs.xyRanges) {
     expect(artifact(success(run)).minimumWidth).toBeLessThanOrEqual(600);
+  }
+
+  const [million, tenThousand] = runs.xyRanges;
+
+  if (million === undefined || tenThousand === undefined) {
+    throw new Error("expected range fixtures");
+  }
+
+  for (const xml of await readSvgs(artifact(success(million)).svg)) {
+    expect(xml).not.toMatch(/data-tick="y"[^>]*>-/u);
+  }
+
+  for (const xml of await readSvgs(artifact(success(tenThousand)).svg)) {
+    expect(xml).toContain(">8,000</text>");
+    expect(xml).toContain(">10,000</text>");
+  }
+
+  for (const xml of await readSvgs(artifact(success(runs.nestedUnit)).svg)) {
+    expect(xml).toContain(">W/(m2 K)</text>");
   }
 });

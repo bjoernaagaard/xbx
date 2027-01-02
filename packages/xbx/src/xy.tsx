@@ -16,39 +16,46 @@ const SHORTER_IN_SCIENTIFIC = 10_000;
 // Upstream: D3 rounds tick steps to 1, 2 or 5 and can draw √2.5 times the requested intervals. https://github.com/d3/d3-array/blob/main/src/ticks.js
 const MAX_INTERVALS_PER_TICK = Math.sqrt(2.5);
 
-const ordinary = new Intl.NumberFormat("en", {
-  useGrouping: "min2",
-  maximumSignificantDigits: 12,
+const plain = new Intl.NumberFormat("en", {
+  useGrouping: false,
+  maximumSignificantDigits: 15,
+});
+
+const grouped = new Intl.NumberFormat("en", {
+  useGrouping: "always",
+  maximumSignificantDigits: 15,
 });
 
 const scientific = new Intl.NumberFormat("en", {
   notation: "scientific",
-  maximumSignificantDigits: 12,
+  maximumSignificantDigits: 15,
 });
 
-const usesScientific = (ticks: readonly number[], crowded: boolean) => {
+const tickFormatter = (ticks: readonly number[], crowded: boolean) => {
   const nonZero = ticks
     .values()
     .map(Math.abs)
     .filter((value) => value > 0)
     .toArray();
 
-  if (nonZero.length === 0) {
-    return false;
-  }
+  const largest = nonZero.length === 0 ? 0 : Math.max(...nonZero);
+  const smallest = nonZero.length === 0 ? 1 : Math.min(...nonZero);
 
-  const largest = Math.max(...nonZero);
-  const smallest = Math.min(...nonZero);
-
-  return (
+  const useSci =
     (crowded && largest >= SHORTER_IN_SCIENTIFIC) ||
     largest >= 1e9 ||
-    smallest < 0.0001
-  );
-};
+    smallest < 0.0001;
 
-const formatTick = (sci: boolean) => (value: number) =>
-  value === 0 ? "0" : (sci ? scientific : ordinary).format(value);
+  let formatter = plain;
+
+  if (useSci) {
+    formatter = scientific;
+  } else if (largest >= SHORTER_IN_SCIENTIFIC) {
+    formatter = grouped;
+  }
+
+  return (value: number) => (value === 0 ? "0" : formatter.format(value));
+};
 
 export interface XYWidths {
   series: number;
@@ -185,19 +192,19 @@ export const StepLine = ({
     crowded: crowdedX,
   } = horizontalAxis(at(x, 0), last, left, right, widths.xTick);
 
-  const formatX = formatTick(usesScientific(xTicks, crowdedX));
+  const formatX = tickFormatter(xTicks, crowdedX);
   const values = series.flatMap((line) => line.values);
   const min = Math.min(...values);
   const max = Math.max(...values);
   const padding = (max - min || Math.abs(max) || 1) * 0.04;
 
-  const vertical = scaleLinear(
-    [min - padding, max + padding],
-    [bottom, top]
-  ).nice(6);
+  const lower =
+    min >= 0 && max > 0 ? Math.max(0, min - padding) : min - padding;
+
+  const vertical = scaleLinear([lower, max + padding], [bottom, top]).nice(6);
 
   const yTicks = vertical.ticks(6);
-  const formatY = formatTick(usesScientific(yTicks, false));
+  const formatY = tickFormatter(yTicks, false);
   const title = `${series.map((line) => line.label).join(", ")} by ${xLabel}`;
 
   return (

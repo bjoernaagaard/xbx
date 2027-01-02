@@ -212,10 +212,10 @@ const check = ({ x, end, series, xLabel, yLabel }: XYPlot) => {
         value === undefined ||
         !near(point.x, horizontal(coordinate)) ||
         !near(point.y, vertical(value)) ||
-        point.y < top ||
-        point.y > bottom ||
-        point.x < left ||
-        point.x > right
+        point.y < top - tolerance ||
+        point.y > bottom + tolerance ||
+        point.x < left - tolerance ||
+        point.x > right + tolerance
       );
     });
 
